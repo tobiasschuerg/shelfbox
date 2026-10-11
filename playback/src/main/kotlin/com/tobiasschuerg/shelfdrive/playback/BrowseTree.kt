@@ -20,14 +20,19 @@ class BrowseTree(
     private val downloads: Downloads,
 ) {
 
-    val items = MediaItems(context)
+    val items = MediaItems(context) { downloads.state(it) == DownloadState.Completed }
 
     private val repo get() = data.repository
     private val hideFinished get() = data.settings.playback.value.hideFinishedEpisodes
 
     fun root(): MediaItem = items.folder(MediaId.Root, context.getString(R.string.browse_libraries))
 
-    suspend fun children(id: MediaId, maxRootTabs: Int = DEFAULT_ROOT_TABS): List<MediaItem> = when (id) {
+    suspend fun children(id: MediaId, maxRootTabs: Int = DEFAULT_ROOT_TABS): List<MediaItem> {
+        downloads.awaitStates()
+        return loadChildren(id, maxRootTabs)
+    }
+
+    private suspend fun loadChildren(id: MediaId, maxRootTabs: Int): List<MediaItem> = when (id) {
         MediaId.Root -> rootTabs(maxRootTabs)
         MediaId.ContinueListening -> {
             repo.refreshProgress()

@@ -15,6 +15,7 @@ import androidx.media3.exoplayer.scheduler.Scheduler
 import com.tobiasschuerg.shelfdrive.api.PlaybackSession
 import com.tobiasschuerg.shelfdrive.data.DataGraph
 import com.tobiasschuerg.shelfdrive.data.db.DownloadEntity
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 sealed interface DownloadState {
     data object None : DownloadState
@@ -49,12 +53,20 @@ class Downloads(
 
     val states: StateFlow<Map<MediaId.Playable, DownloadState>> = _states.asStateFlow()
 
+    private val loaded = CompletableDeferred<Unit>()
+
+    /** Waits until the states are known, at most [timeout]. */
+    suspend fun awaitStates(timeout: Duration = 2.seconds) {
+        withTimeoutOrNull(timeout) { loaded.await() }
+    }
+
     init {
         manager.addListener(object : DownloadManager.Listener {
             override fun onDownloadChanged(downloadManager: DownloadManager, download: Download, finalException: Exception?) = refresh()
             override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) = refresh()
             override fun onInitialized(downloadManager: DownloadManager) = refresh()
         })
+        refresh()
         scope.launch {
             data.settings.playback.map { it.downloadOnWifiOnly }.distinctUntilChanged().collect { wifiOnly ->
                 val requirements = Requirements(if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
@@ -165,6 +177,7 @@ class Downloads(
                     }
                 }
             }
+            loaded.complete(Unit)
         }
     }
 

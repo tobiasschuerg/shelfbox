@@ -15,7 +15,10 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /** Builds the [MediaItem]s of the browse tree. */
-class MediaItems(private val context: Context) {
+class MediaItems(
+    private val context: Context,
+    private val isDownloaded: (MediaId.Playable) -> Boolean = { false },
+) {
 
     fun coverUri(itemId: String): Uri = CoverProvider.uri(context, itemId)
 
@@ -141,11 +144,13 @@ class MediaItems(private val context: Context) {
             }
         }
         if (groupTitle != null) extras.putString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, groupTitle)
+        if (isDownloaded(id)) extras.putLong(MediaConstants.EXTRAS_KEY_DOWNLOAD_STATUS, MediaConstants.EXTRAS_VALUE_STATUS_DOWNLOADED)
         val remaining = if (showRemaining) remainingText(progress, durationSeconds) else null
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setDisplayTitle(title)
-            .setSubtitle(listOfNotNull(subtitle?.takeIf { it.isNotBlank() }, remaining).joinToString(" · ").ifEmpty { null })
+            // Remaining time first, it is what matters when picking up where you left off
+            .setSubtitle(listOfNotNull(remaining, subtitle?.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { null })
             .setArtist(artist)
             .setAlbumTitle(albumTitle)
             .setArtworkUri(coverUri(artworkItemId))
