@@ -41,7 +41,7 @@ class MediaItems(private val context: Context) {
         return MediaItem.Builder().setMediaId(id.asString()).setMediaMetadata(metadata).build()
     }
 
-    fun book(item: LibraryItem, progress: MediaProgress?, groupTitle: String? = null): MediaItem {
+    fun book(item: LibraryItem, progress: MediaProgress?, groupTitle: String? = null, showRemaining: Boolean = false): MediaItem {
         val metadata = item.media.metadata
         val sequence = metadata.series.firstOrNull()?.sequence
         return playable(
@@ -55,12 +55,20 @@ class MediaItems(private val context: Context) {
             progress = progress,
             mediaType = MediaMetadata.MEDIA_TYPE_AUDIO_BOOK,
             groupTitle = groupTitle,
+            showRemaining = showRemaining,
         )
     }
 
-    fun episode(entry: EpisodeEntry, progress: MediaProgress?, showShowTitle: Boolean, groupTitle: String? = null): MediaItem {
+    fun episode(
+        entry: EpisodeEntry,
+        progress: MediaProgress?,
+        showShowTitle: Boolean,
+        groupTitle: String? = null,
+        showRemaining: Boolean = false,
+    ): MediaItem {
         val episode = entry.episode
-        val date = (episode.publishedAt ?: episode.addedAt)?.takeIf { it > 0 }?.let { DATE_FORMAT.format(Date(it)) }
+        // The remaining time is more useful than the date of an episode that's already started
+        val date = (episode.publishedAt ?: episode.addedAt)?.takeIf { it > 0 && !showRemaining }?.let { DATE_FORMAT.format(Date(it)) }
         val subtitle = if (showShowTitle) listOfNotNull(entry.showTitle, date).joinToString(" · ") else date
         return playable(
             id = MediaId.Episode(entry.itemId, episode.id),
@@ -73,6 +81,7 @@ class MediaItems(private val context: Context) {
             progress = progress,
             mediaType = MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE,
             groupTitle = groupTitle,
+            showRemaining = showRemaining,
         )
     }
 
@@ -81,9 +90,9 @@ class MediaItems(private val context: Context) {
         val episode = item.recentEpisode
         return if (item.isPodcast && episode != null) {
             val entry = EpisodeEntry(item.id, item.libraryId, episode, item.media.metadata.title, item.media.metadata.displayAuthor)
-            episode(entry, progress(item.id, episode.id), showShowTitle = true)
+            episode(entry, progress(item.id, episode.id), showShowTitle = true, showRemaining = true)
         } else {
-            book(item, progress(item.id, null))
+            book(item, progress(item.id, null), showRemaining = true)
         }
     }
 
@@ -111,6 +120,7 @@ class MediaItems(private val context: Context) {
         progress: MediaProgress?,
         mediaType: Int,
         groupTitle: String?,
+        showRemaining: Boolean = false,
     ): MediaItem {
         val extras = Bundle()
         when {
@@ -128,10 +138,11 @@ class MediaItems(private val context: Context) {
             }
         }
         if (groupTitle != null) extras.putString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, groupTitle)
+        val remaining = if (showRemaining) remainingText(progress, durationSeconds) else null
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setDisplayTitle(title)
-            .setSubtitle(subtitle)
+            .setSubtitle(listOfNotNull(subtitle?.takeIf { it.isNotBlank() }, remaining).joinToString(" · ").ifEmpty { null })
             .setArtist(artist)
             .setAlbumTitle(albumTitle)
             .setArtworkUri(coverUri(artworkItemId))
@@ -142,6 +153,20 @@ class MediaItems(private val context: Context) {
             .setExtras(extras)
             .build()
         return MediaItem.Builder().setMediaId(id.asString()).setMediaMetadata(metadata).build()
+    }
+
+    /** "noch 1 h 12 min", or null when the title hasn't been started or is finished. */
+    private fun remainingText(progress: MediaProgress?, durationSeconds: Double): String? {
+        if (progress == null || progress.isFinished || progress.currentTime <= 0) return null
+        val duration = progress.duration.takeIf { it > 0 } ?: durationSeconds
+        if (duration <= 0) return null
+        val minutes = ((duration - progress.currentTime) / 60).toInt().coerceAtLeast(1)
+        val time = if (minutes >= 60) {
+            context.getString(R.string.duration_hours_minutes, minutes / 60, minutes % 60)
+        } else {
+            context.getString(R.string.duration_minutes, minutes)
+        }
+        return context.getString(R.string.time_left, time)
     }
 
     private companion object {

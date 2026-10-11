@@ -22,5 +22,7 @@
     <string name="error_open_app">App öffnen</string>
     <string name="download_channel">Downloads</string>
     <string name="download_progress">Lädt herunter</string>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="duration_minutes">%d min</string>
     <string name="time_left">noch %s</string>
 </resources>
