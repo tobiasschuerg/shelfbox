@@ -77,7 +77,7 @@ fun BrowseScreen(
     onOpenSettings: () -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
-    var tabs by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var tabs by remember { mutableStateOf(connection.lastChildren(MediaId.Root.asString()).orEmpty()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     val stack = remember { mutableStateListOf<Entry>() }
     var refreshKey by remember { mutableIntStateOf(0) }
@@ -157,9 +157,12 @@ private fun MediaList(
     onOpen: (MediaItem) -> Unit,
     onPlay: (MediaItem) -> Unit,
 ) {
-    var items by remember(parentId) { mutableStateOf<List<MediaItem>?>(null) }
+    var items by remember(parentId) { mutableStateOf(connection.lastChildren(parentId)) }
     var error by remember(parentId) { mutableStateOf<String?>(null) }
     var reload by remember { mutableIntStateOf(0) }
+    val context = LocalContext.current
+    // Lists come from the cache first, reload when the background refresh brought something new
+    LaunchedEffect(Unit) { context.dataGraph.repository.changes.collect { reload++ } }
     LaunchedEffect(parentId, refreshKey, reload, connection.browser) {
         if (connection.browser == null) return@LaunchedEffect
         runCatching { connection.children(parentId) }

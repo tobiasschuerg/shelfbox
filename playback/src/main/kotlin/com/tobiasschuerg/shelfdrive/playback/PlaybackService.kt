@@ -11,6 +11,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.CommandButton
@@ -39,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 @OptIn(UnstableApi::class, FlowPreview::class)
 class PlaybackService : MediaLibraryService() {
@@ -64,6 +66,11 @@ class PlaybackService : MediaLibraryService() {
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
                 true,
+            )
+            .setLoadControl(
+                DefaultLoadControl.Builder()
+                    .setBufferDurationsMs(60_000, 300_000, 1_000, 2_000)
+                    .build(),
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
@@ -116,6 +123,16 @@ class PlaybackService : MediaLibraryService() {
                 .drop(1)
                 .debounce(2_000)
                 .collect { refreshCarLists() }
+        }
+        scope.launch {
+            graph.data.repository.changes.debounce(300).collect { refreshCarLists() }
+        }
+        // Playback starts from the cached position, follow the server if it knows better and nobody seeked yet
+        scope.launch {
+            graph.sessions.corrections.collect { (open, positionMs) ->
+                val current = player.currentMediaItem?.mediaId == open.id.asString()
+                if (current && abs(player.currentPosition - open.startPositionMs) < CORRECTION_WINDOW_MS) player.seekTo(positionMs)
+            }
         }
         // Stop and forget everything on logout
         scope.launch {
@@ -463,6 +480,7 @@ class PlaybackService : MediaLibraryService() {
         const val TAG = "PlaybackService"
         const val SEARCH_SUPPORTED = "android.media.browse.SEARCH_SUPPORTED"
         const val BOOKMARK_FEEDBACK_MS = 3_000L
+        const val CORRECTION_WINDOW_MS = 15_000L
 
         fun <T> List<T>.page(page: Int, pageSize: Int): ImmutableList<T> {
             if (pageSize <= 0 || pageSize == Int.MAX_VALUE) return ImmutableList.copyOf(this)

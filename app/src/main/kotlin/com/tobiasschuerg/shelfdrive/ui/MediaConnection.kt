@@ -102,11 +102,16 @@ class MediaConnection(private val context: Context, private val scope: Coroutine
         browser = null
     }
 
+    /** Lists loaded before, shown right away when coming back to them. */
+    private val lastChildren = HashMap<String, List<MediaItem>>()
+
+    fun lastChildren(parentId: String): List<MediaItem>? = lastChildren[parentId]
+
     suspend fun children(parentId: String): List<MediaItem> {
         val browser = browser ?: return emptyList()
         val result = browser.getChildren(parentId, 0, Int.MAX_VALUE, null).await()
         if (result.resultCode < 0) throw IllegalStateException(result.sessionError?.message ?: "Error ${result.resultCode}")
-        return result.value.orEmpty()
+        return result.value.orEmpty().also { lastChildren[parentId] = it }
     }
 
     fun play(mediaId: String) {

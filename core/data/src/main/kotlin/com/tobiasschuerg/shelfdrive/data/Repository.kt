@@ -14,15 +14,22 @@ import com.tobiasschuerg.shelfdrive.api.Series
 import com.tobiasschuerg.shelfdrive.data.db.CacheEntry
 import com.tobiasschuerg.shelfdrive.data.db.PendingProgress
 import com.tobiasschuerg.shelfdrive.data.db.ShelfDatabase
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import android.util.LruCache
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -48,8 +55,16 @@ data class EpisodeEntry(
 class Repository(
     private val api: AbsApi,
     private val db: ShelfDatabase,
+    private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
+
+    private val refreshing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val memory = LruCache<String, Cached>(MEMORY_ENTRIES)
+    private val _changes = MutableSharedFlow<String>(extraBufferCapacity = 16)
+
+    /** Cache keys whose background refresh brought new data, so lists showing them should reload. */
+    val changes: SharedFlow<String> = _changes.asSharedFlow()
 
     private val json get() = api.json
     private val _progress = MutableStateFlow<Map<ProgressKey, MediaProgress>>(emptyMap())
@@ -64,7 +79,7 @@ class Repository(
 
     suspend fun libraries(maxAge: Duration = 1.hours): List<Library> = cached("libraries", maxAge) { api.libraries() }
 
-    suspend fun continueListening(): List<LibraryItem> = cached("in-progress", VOLATILE) { api.itemsInProgress() }
+    suspend fun continueListening(): List<LibraryItem> = cached(CONTINUE_KEY, VOLATILE) { api.itemsInProgress() }
 
     /** Latest episodes over all podcast libraries, newest first. */
     suspend fun newEpisodes(hideFinished: Boolean, limit: Int = 50): List<EpisodeEntry> = coroutineScope {
@@ -116,7 +131,16 @@ class Repository(
     suspend fun collections(libraryId: String): List<Collection> =
         cached("collections:$libraryId", 1.hours) { api.collections(libraryId) }
 
-    suspend fun item(itemId: String, maxAge: Duration = 10.minutes): LibraryItem = cached("item:$itemId", maxAge) { api.item(itemId) }
+    suspend fun item(itemId: String, maxAge: Duration = 10.minutes): LibraryItem = cached("item:$itemId", maxAge) {
+        api.item(itemId).withoutDescriptions()
+    }
+
+    /** The item as cached, however old, without asking the server. */
+    suspend fun cachedItem(itemId: String): LibraryItem? {
+        val key = "item:$itemId"
+        memory.get(key)?.let { return it.value as LibraryItem }
+        return db.cache().get(key)?.let { runCatching { json.decodeFromString<LibraryItem>(it.json) }.getOrNull() }
+    }
 
     /** Episodes of a show, newest first. */
     suspend fun episodes(itemId: String, hideFinished: Boolean): List<EpisodeEntry> {
@@ -130,8 +154,9 @@ class Repository(
 
     suspend fun search(libraryId: String, query: String): SearchResponse = api.search(libraryId, query)
 
-    suspend fun refreshProgress(maxAge: Duration = 30.seconds) {
-        val me = runCatching { cached("me", maxAge) { api.me().copy(token = null, accessToken = null, refreshToken = null) } }.getOrNull() ?: return
+    /** @param wait ask the server first instead of using a cached, outdated state */
+    suspend fun refreshProgress(maxAge: Duration = 30.seconds, wait: Boolean = false) {
+        val me = runCatching { cached("me", maxAge, wait) { api.me().copy(token = null, accessToken = null, refreshToken = null) } }.getOrNull() ?: return
         _bookmarks.value = me.bookmarks
         val list = me.mediaProgress
         val pending = db.pendingProgress().all()
@@ -153,6 +178,8 @@ class Repository(
     /** Remembers progress locally, the playback session syncs it to the server. */
     fun updateLocalProgress(itemId: String, episodeId: String?, currentTime: Double, duration: Double, isFinished: Boolean) {
         val key = ProgressKey(itemId, episodeId)
+        val previous = _progress.value[key]
+        if (previous == null || previous.isFinished != isFinished) expire(CONTINUE_KEY)
         _progress.update { map ->
             val now = clock()
             val finishedAt = if (isFinished) map[key]?.finishedAt?.takeIf { map[key]?.isFinished == true } ?: now else null
@@ -218,30 +245,89 @@ class Repository(
         _bookmarks.update { list -> list - bookmark }
     }
 
-    suspend fun expireCache() = db.cache().expireAll()
+    suspend fun expireCache() {
+        memory.evictAll()
+        db.cache().expireAll()
+    }
+
+    private fun expire(key: String) {
+        memory.remove(key)
+        scope.launch { db.cache().expire(key) }
+    }
 
     suspend fun clear() {
+        memory.evictAll()
         db.cache().clear()
         db.pendingProgress().clear()
         _progress.value = emptyMap()
         _bookmarks.value = emptyList()
     }
 
-    private suspend inline fun <reified T> cached(key: String, maxAge: Duration, crossinline fetch: suspend () -> T): T {
-        val cached = db.cache().get(key)
-        if (cached != null && clock() - cached.fetchedAt < maxAge.inWholeMilliseconds) {
-            runCatching { return json.decodeFromString<T>(cached.json) }
+    /**
+     * Returns the cached value right away when there is one, even an outdated one, and refreshes outdated values in
+     * the background. [changes] tells when a refresh brought something new. Only without a cached value, or with
+     * [wait], the server is asked first.
+     */
+    /**
+     * Returns the cached value right away when there is one, even an outdated one, and refreshes outdated values in
+     * the background. [changes] tells when a refresh brought something new. Only without a cached value, or with
+     * [wait], the server is asked first.
+     */
+    private suspend inline fun <reified T> cached(
+        key: String,
+        maxAge: Duration,
+        wait: Boolean = false,
+        crossinline fetch: suspend () -> T,
+    ): T {
+        val cached = memory.get(key) ?: db.cache().get(key)?.let { entry ->
+            runCatching { Cached(json.decodeFromString<T>(entry.json), entry.json.hashCode(), entry.fetchedAt) }.getOrNull()
+                ?.also { memory.put(key, it) }
+        }
+        @Suppress("UNCHECKED_CAST")
+        val cachedValue = cached?.value as T?
+        if (cached != null && clock() - cached.fetchedAt < maxAge.inWholeMilliseconds) return cachedValue as T
+        if (cached != null && !wait) {
+            if (refreshing.add(key)) {
+                scope.launch {
+                    try {
+                        val updated = store(key, withTimeout(NETWORK_TIMEOUT) { fetch() })
+                        if (updated.hash != cached.hash) _changes.emit(key)
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                    } finally {
+                        refreshing.remove(key)
+                    }
+                }
+            }
+            return cachedValue as T
         }
         return try {
-            val fresh = withTimeout(NETWORK_TIMEOUT) { fetch() }
-            db.cache().put(CacheEntry(key, json.encodeToString(fresh), clock()))
-            fresh
+            store(key, withTimeout(NETWORK_TIMEOUT) { fetch() }).value as T
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
             if (cached == null) throw e
-            json.decodeFromString<T>(cached.json)
+            cachedValue as T
         }
     }
+
+    private suspend inline fun <reified T> store(key: String, value: T): Cached {
+        val text = json.encodeToString(value)
+        val entry = Cached(value, text.hashCode(), clock())
+        memory.put(key, entry)
+        db.cache().put(CacheEntry(key, text, entry.fetchedAt))
+        return entry
+    }
+
+    /** A decoded cache entry, so going back and forth between lists doesn't parse the same JSON again. */
+    private class Cached(val value: Any?, val hash: Int, val fetchedAt: Long)
+
+    /** Descriptions are never shown, but make up most of the size of a podcast with hundreds of episodes. */
+    private fun LibraryItem.withoutDescriptions() = copy(
+        media = media.copy(
+            metadata = media.metadata.copy(description = null),
+            episodes = media.episodes.map { it.copy(description = null, subtitle = null) },
+        ),
+    )
 
     private fun PendingProgress.toMediaProgress() = MediaProgress(
         libraryItemId = itemId,
@@ -255,8 +341,10 @@ class Repository(
     )
 
     private companion object {
-        /** Lists that change while listening, always asked for unless offline. */
-        val VOLATILE = Duration.ZERO
+        /** Lists that change while listening, refreshed in the background once they are this old. */
+        val VOLATILE = 30.seconds
+        const val CONTINUE_KEY = "in-progress"
+        const val MEMORY_ENTRIES = 40
 
         /** Fetched per library, enough to still fill the list after hiding finished ones. */
         const val RECENT_EPISODES = 50

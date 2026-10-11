@@ -171,9 +171,16 @@ class MediaItems(
             RelativeDate.Today -> context.getString(R.string.date_today)
             RelativeDate.Yesterday -> context.getString(R.string.date_yesterday)
             is RelativeDate.ThisWeek -> relative.date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
-            is RelativeDate.ThisYear -> relative.date.format(DateTimeFormatter.ofPattern(AndroidDateFormat.getBestDateTimePattern(locale, "dMMM"), locale))
-            is RelativeDate.Older -> relative.date.format(DateTimeFormatter.ofPattern(AndroidDateFormat.getBestDateTimePattern(locale, "dMMMyyyy"), locale))
+            is RelativeDate.ThisYear -> relative.date.format(formatter(locale, "dMMM"))
+            is RelativeDate.Older -> relative.date.format(formatter(locale, "dMMMyyyy"))
         }
+    }
+
+    /** Building a formatter is slow, and long episode lists need one per row. */
+    private val formatters = java.util.concurrent.ConcurrentHashMap<Pair<Locale, String>, DateTimeFormatter>()
+
+    private fun formatter(locale: Locale, skeleton: String): DateTimeFormatter = formatters.getOrPut(locale to skeleton) {
+        DateTimeFormatter.ofPattern(AndroidDateFormat.getBestDateTimePattern(locale, skeleton), locale)
     }
 
     /** "noch 1 h 12 min", or null when the title hasn't been started or is finished. */

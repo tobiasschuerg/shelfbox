@@ -90,22 +90,8 @@ class Downloads(
             return
         }
         val item = data.repository.item(id.itemId)
-        val metadata = item.media.metadata
-        val episode = id.episodeId?.let { episodeId -> item.media.episodes.firstOrNull { it.id == episodeId } }
-        val tracks = if (episode != null) listOfNotNull(episode.audioTrack) else item.media.tracks
-        require(tracks.isNotEmpty()) { "Nothing to download" }
-        val session = PlaybackSession(
-            id = LOCAL_SESSION_ID,
-            libraryItemId = item.id,
-            episodeId = episode?.id,
-            libraryId = item.libraryId,
-            mediaType = item.mediaType,
-            displayTitle = episode?.title ?: metadata.title,
-            displayAuthor = if (episode != null) metadata.title else metadata.displayAuthor,
-            duration = episode?.duration?.takeIf { it > 0 } ?: tracks.sumOf { it.duration },
-            chapters = episode?.chapters ?: item.media.chapters,
-            audioTracks = tracks,
-        )
+        val session = ListeningSessions.snapshot(item, id.episodeId) ?: throw IllegalArgumentException("Nothing to download")
+        val tracks = session.audioTracks
         dao.put(
             DownloadEntity(
                 itemId = id.itemId,
@@ -183,9 +169,7 @@ class Downloads(
 
     private fun trackDownloadId(id: MediaId.Playable, trackIndex: Int) = "${id.asString()}#$trackIndex"
 
-    companion object {
-        const val LOCAL_SESSION_ID = "local"
-    }
+
 }
 
 @OptIn(UnstableApi::class)

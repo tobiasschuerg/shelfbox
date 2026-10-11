@@ -51,7 +51,7 @@ class PlaybackGraph private constructor(context: Context) {
 
     val downloads = Downloads(appContext, data, downloadManager, scope)
 
-    val sessions = ListeningSessions(appContext, data, downloads)
+    val sessions = ListeningSessions(appContext, data, downloads, scope)
 
     val browseTree = BrowseTree(appContext, data, downloads)
 

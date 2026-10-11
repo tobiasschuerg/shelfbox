@@ -29,7 +29,7 @@ class AutoDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         val data = graph.data
         if (data.accounts.account.value == null) return Result.success()
         val repo = data.repository
-        repo.refreshProgress(maxAge = Duration.ZERO)
+        repo.refreshProgress(maxAge = Duration.ZERO, wait = true)
 
         val now = System.currentTimeMillis()
         graph.downloads.all().filter { it.auto }.forEach { download ->

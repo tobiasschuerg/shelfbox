@@ -12,6 +12,9 @@ import androidx.work.WorkerParameters
 import com.tobiasschuerg.shelfdrive.api.AbsApi
 import com.tobiasschuerg.shelfdrive.data.db.MIGRATION_1_2
 import com.tobiasschuerg.shelfdrive.data.db.ShelfDatabase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
@@ -38,7 +41,10 @@ class DataGraph(context: Context) {
         .addMigrations(MIGRATION_1_2)
         .build()
 
-    val repository = Repository(api, database)
+    /** Background work that outlives single screens, like refreshing outdated lists. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val repository = Repository(api, database, scope)
 
     /** Sends queued progress as soon as there is a network connection. */
     fun scheduleProgressSync() {

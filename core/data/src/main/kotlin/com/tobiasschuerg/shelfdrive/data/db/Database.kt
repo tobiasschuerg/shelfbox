@@ -61,6 +61,9 @@ interface CacheDao {
     /** Keeps entries as offline fallback but makes the next load ask the server. */
     @Query("UPDATE cache SET fetchedAt = 0")
     suspend fun expireAll()
+
+    @Query("UPDATE cache SET fetchedAt = 0 WHERE `key` = :key")
+    suspend fun expire(key: String)
 }
 
 @Dao

@@ -12,6 +12,7 @@ import com.tobiasschuerg.shelfdrive.data.EpisodeEntry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 
 /** The tree Android Auto (and the phone UI) browses. */
 class BrowseTree(
@@ -40,7 +41,7 @@ class BrowseTree(
         MediaId.Root -> rootTabs(maxRootTabs)
         MediaId.ContinueListening -> {
             repo.refreshProgress()
-            repo.continueListening().map { items.inProgress(it, repo::progressOf) }
+            repo.continueListening().also(::prefetch).map { items.inProgress(it, repo::progressOf) }
         }
 
         MediaId.NewEpisodes -> repo.newEpisodes(hideFinished).map { episode(it, showShowTitle = true) }
@@ -108,6 +109,13 @@ class BrowseTree(
         val show = results.firstNotNullOfOrNull { it.podcast.firstOrNull() }?.libraryItem ?: return null
         val episode = repo.episodes(show.id, hideFinished = true).firstOrNull() ?: repo.episodes(show.id, hideFinished = false).firstOrNull()
         return episode?.let { MediaId.Episode(show.id, it.episode.id) }
+    }
+
+    /** Loads the details of the titles most likely played next, so playback can start without waiting for the server. */
+    private fun prefetch(items: List<LibraryItem>) {
+        items.take(PREFETCH).forEach { item ->
+            data.scope.launch { runCatching { repo.item(item.id) } }
+        }
     }
 
     /** The next older unfinished episode in "New episodes" after [finished], or the newest one. */
@@ -216,6 +224,7 @@ class BrowseTree(
 
     companion object {
         const val DEFAULT_ROOT_TABS = 4
+        private const val PREFETCH = 5
         private const val GROUP_THRESHOLD = 60
         private const val GROUP_SIZE = 40
         private const val GRID = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
