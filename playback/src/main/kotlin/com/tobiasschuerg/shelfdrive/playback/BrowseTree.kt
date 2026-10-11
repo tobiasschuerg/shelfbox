@@ -12,7 +12,12 @@ import com.tobiasschuerg.shelfdrive.data.EpisodeEntry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 /** The tree Android Auto (and the phone UI) browses. */
 class BrowseTree(
@@ -34,7 +39,29 @@ class BrowseTree(
 
     suspend fun children(id: MediaId, maxRootTabs: Int = DEFAULT_ROOT_TABS): List<MediaItem> {
         downloads.awaitStates()
-        return loadChildren(id, maxRootTabs)
+        return loadChildren(id, maxRootTabs).also { children ->
+            children.forEach { child ->
+                if (child.mediaMetadata.isBrowsable == true) {
+                    folderTitles[child.mediaId] = child.mediaMetadata.title.toString() to child.mediaMetadata.artworkUri?.toString()
+                } else if (isInsideLibrary(id)) {
+                    parentFolders[child.mediaId] = id
+                }
+            }
+        }
+    }
+
+    /**
+     * Remembers the library folder [played] was started from, offered as "last opened" shortcut. Browsing alone
+     * doesn't count, going back up through the parents would otherwise replace it.
+     */
+    suspend fun onPlay(played: MediaId.Playable) {
+        val folder = parentFolders[played.asString()] ?: return
+        if (lastFolder.get()?.first == folder) return
+        // Android Auto may show the parent list from its own cache, then the title has to be looked up
+        val (title, artwork) = folderTitles[folder.asString()] ?: (runCatching { titleOf(folder) }.getOrNull() to null)
+        if (title == null) return
+        lastFolder.save(folder, title, artwork)
+        _lastFolderChanged.tryEmit(Unit)
     }
 
     private suspend fun loadChildren(id: MediaId, maxRootTabs: Int): List<MediaItem> = when (id) {
@@ -45,7 +72,7 @@ class BrowseTree(
         }
 
         MediaId.NewEpisodes -> repo.newEpisodes(hideFinished).map { episode(it, showShowTitle = true) }
-        MediaId.Libraries -> repo.libraries().map(::libraryFolder)
+        MediaId.Libraries -> listOfNotNull(lastFolderShortcut()) + repo.libraries().map(::libraryFolder)
         MediaId.Downloads -> downloads.completed().map { download(it.session, it.title, it.author) }
         is MediaId.Library -> libraryChildren(id.libraryId)
         is MediaId.Group -> titled(id.parent).filter { (title, _) -> LetterGroups.inRange(title, id.from, id.to) }.map { it.second }
@@ -111,6 +138,70 @@ class BrowseTree(
         return episode?.let { MediaId.Episode(show.id, it.episode.id) }
     }
 
+    /** Titles and artwork of folders handed out, to label the "last opened" shortcut. */
+    private val folderTitles = ConcurrentHashMap<String, Pair<String, String?>>()
+
+    /** The library folder each playable title was last listed in. */
+    private val parentFolders = ConcurrentHashMap<String, MediaId>()
+
+    private val lastFolder = LastFolder(context)
+    private val _lastFolderChanged = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** The "last opened" shortcut points somewhere else now, lists showing it should reload. */
+    val lastFolderChanged: SharedFlow<Unit> = _lastFolderChanged.asSharedFlow()
+
+    private suspend fun titleOf(id: MediaId): String? = when (id) {
+        is MediaId.LibraryShows -> context.getString(R.string.browse_shows)
+        is MediaId.LibrarySeries -> context.getString(R.string.browse_series)
+        is MediaId.LibraryAuthors -> context.getString(R.string.browse_authors)
+        is MediaId.LibraryCollections -> context.getString(R.string.browse_collections)
+        is MediaId.LibraryTitles -> context.getString(R.string.browse_titles)
+        is MediaId.LibraryRecentlyAdded -> context.getString(R.string.browse_recently_added)
+        is MediaId.Series -> repo.series(id.libraryId).firstOrNull { it.id == id.seriesId }?.name
+        is MediaId.Author -> repo.authors(id.libraryId).firstOrNull { it.id == id.authorId }?.name
+        is MediaId.Collection -> repo.collections(id.libraryId).firstOrNull { it.id == id.collectionId }?.name
+        is MediaId.Show -> repo.item(id.itemId).media.metadata.title
+        is MediaId.Group -> titleOf(id.parent)?.let { "$it ${id.from}–${id.to}" }
+        else -> null
+    }
+
+    private fun libraryIdOf(id: MediaId): String? = when (id) {
+        is MediaId.LibraryShows -> id.libraryId
+        is MediaId.LibrarySeries -> id.libraryId
+        is MediaId.LibraryAuthors -> id.libraryId
+        is MediaId.LibraryCollections -> id.libraryId
+        is MediaId.LibraryTitles -> id.libraryId
+        is MediaId.LibraryRecentlyAdded -> id.libraryId
+        is MediaId.Series -> id.libraryId
+        is MediaId.Author -> id.libraryId
+        is MediaId.Collection -> id.libraryId
+        is MediaId.Library -> id.libraryId
+        is MediaId.Group -> libraryIdOf(id.parent)
+        else -> null // shows only know their item
+    }
+
+    /** Folders below the library level, worth jumping back into. */
+    private fun isInsideLibrary(id: MediaId): Boolean = when (id) {
+        MediaId.Root, MediaId.ContinueListening, MediaId.NewEpisodes, MediaId.Libraries, MediaId.Downloads -> false
+        is MediaId.Library, is MediaId.Playable -> false
+        is MediaId.Group -> isInsideLibrary(id.parent) || id.parent is MediaId.Library
+        else -> true
+    }
+
+    /** Jumps back to the folder something was played from last, Android Auto always starts browsing at the top. */
+    private suspend fun lastFolderShortcut(): MediaItem? {
+        val (id, title, artwork) = lastFolder.get() ?: return null
+        val libraries = repo.libraries()
+        val library = libraryIdOf(id)?.let { libraryId -> libraries.firstOrNull { it.id == libraryId } }?.takeIf { libraries.size > 1 }
+        return items.folder(
+            id,
+            title,
+            subtitle = listOfNotNull(context.getString(R.string.browse_last_opened), library?.name).joinToString(" · "),
+            artworkUri = artwork,
+            childStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+        )
+    }
+
     /** Loads the details of the titles most likely played next, so playback can start without waiting for the server. */
     private fun prefetch(items: List<LibraryItem>) {
         items.take(PREFETCH).forEach { item ->
@@ -134,7 +225,9 @@ class BrowseTree(
     private suspend fun rootTabs(max: Int): List<MediaItem> {
         val libraries = runCatching { repo.libraries() }.getOrDefault(emptyList())
         val tabs = buildList {
-            add(items.folder(MediaId.ContinueListening, context.getString(R.string.browse_continue)))
+            val inProgress = runCatching { repo.continueListening().size }.getOrDefault(0)
+            val continueTitle = context.getString(R.string.browse_continue)
+            add(items.folder(MediaId.ContinueListening, if (inProgress > 1) "$continueTitle ($inProgress)" else continueTitle))
             if (libraries.any { it.isPodcast }) {
                 add(items.folder(MediaId.NewEpisodes, context.getString(R.string.browse_new_episodes)))
             }
@@ -155,7 +248,15 @@ class BrowseTree(
     )
 
     private suspend fun libraryChildren(libraryId: String): List<MediaItem> {
-        val library = repo.libraries().firstOrNull { it.id == libraryId } ?: return emptyList()
+        val libraries = repo.libraries()
+        val library = libraries.firstOrNull { it.id == libraryId } ?: return emptyList()
+        // With a single library its folder is the tab itself, so the shortcut goes here
+        if (libraries.size == 1) return listOfNotNull(lastFolderShortcut()) + libraryChildrenOf(library)
+        return libraryChildrenOf(library)
+    }
+
+    private suspend fun libraryChildrenOf(library: Library): List<MediaItem> {
+        val libraryId = library.id
         if (library.isPodcast) return grouped(MediaId.LibraryShows(libraryId), titled(MediaId.LibraryShows(libraryId)))
         return listOf(
             items.folder(MediaId.LibraryRecentlyAdded(libraryId), context.getString(R.string.browse_recently_added), childStyle = GRID),

@@ -127,6 +127,12 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             graph.data.repository.changes.debounce(300).collect { refreshCarLists() }
         }
+        scope.launch {
+            tree.lastFolderChanged.collect {
+                session.notifyChildrenChanged(MediaId.Libraries.asString(), Int.MAX_VALUE, null)
+                refreshCarLists()
+            }
+        }
         // Playback starts from the cached position, follow the server if it knows better and nobody seeked yet
         scope.launch {
             graph.sessions.corrections.collect { (open, positionMs) ->
@@ -457,6 +463,7 @@ class PlaybackService : MediaLibraryService() {
                 ?: return null
             return try {
                 val open = graph.sessions.open(id)
+                tree.onPlay(id)
                 graph.sessions.mediaItem(open) to open.startPositionMs
             } catch (e: IOException) {
                 Log.w(TAG, "Opening $id failed", e)

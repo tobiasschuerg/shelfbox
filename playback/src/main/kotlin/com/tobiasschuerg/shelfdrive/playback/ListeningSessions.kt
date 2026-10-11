@@ -191,3 +191,20 @@ class LastPlayed(context: Context) {
 
     fun clear() = prefs.edit { clear() }
 }
+
+/** The library folder something was played from last, offered as a shortcut since Android Auto always starts at the top. */
+class LastFolder(context: Context) {
+    private val prefs = context.getSharedPreferences("last_folder", Context.MODE_PRIVATE)
+
+    fun get(): Triple<MediaId, String, String?>? {
+        val id = prefs.getString("media_id", null)?.let(MediaId::parse) ?: return null
+        val title = prefs.getString("title", null) ?: return null
+        return Triple(id, title, prefs.getString("artwork", null))
+    }
+
+    fun save(id: MediaId, title: String, artwork: String?) = prefs.edit {
+        putString("media_id", id.asString())
+        putString("title", title)
+        putString("artwork", artwork)
+    }
+}

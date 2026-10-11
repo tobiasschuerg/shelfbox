@@ -28,6 +28,7 @@ class MediaItems(
         title: String,
         subtitle: String? = null,
         artworkItemId: String? = null,
+        artworkUri: String? = null,
         childStyle: Int = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
         mediaType: Int = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
     ): MediaItem {
@@ -38,7 +39,7 @@ class MediaItems(
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setArtworkUri(artworkItemId?.let(::coverUri))
+            .setArtworkUri(artworkItemId?.let(::coverUri) ?: artworkUri?.let(Uri::parse))
             .setIsBrowsable(true)
             .setIsPlayable(false)
             .setMediaType(mediaType)

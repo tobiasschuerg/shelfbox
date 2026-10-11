@@ -11,6 +11,7 @@
     <string name="browse_titles">All titles</string>
     <string name="browse_recently_added">Recently added</string>
     <string name="browse_books_count">%d books</string>
+    <string name="browse_last_opened">Last opened</string>
     <string name="browse_group">%1$s – %2$s</string>
     <string name="command_speed">Playback speed</string>
     <string name="command_sleep">Sleep timer</string>
