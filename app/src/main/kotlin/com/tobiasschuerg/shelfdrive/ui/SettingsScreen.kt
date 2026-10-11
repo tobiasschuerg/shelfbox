@@ -73,6 +73,9 @@ fun SettingsScreen(onClose: () -> Unit) {
             SwitchRow(stringResource(R.string.settings_smart_rewind), stringResource(R.string.settings_smart_rewind_summary), settings.smartRewind) { value ->
                 graph.settings.update { it.copy(smartRewind = value) }
             }
+            SwitchRow(stringResource(R.string.settings_autoplay), stringResource(R.string.settings_autoplay_summary), settings.autoplayNextEpisode) { value ->
+                graph.settings.update { it.copy(autoplayNextEpisode = value) }
+            }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Section(stringResource(R.string.settings_library))
             SwitchRow(stringResource(R.string.settings_hide_finished), stringResource(R.string.settings_hide_finished_summary), settings.hideFinishedEpisodes) { value ->

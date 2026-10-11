@@ -68,7 +68,11 @@ class PlaybackService : MediaLibraryService() {
         player = ShelfPlayer(exoPlayer, graph.sessions, settings)
         sleepTimer = SleepTimer(exoPlayer, scope)
         sync = ProgressSync(player, graph.sessions, graph.data, graph.lastPlayed, scope, graph.scope) { finished ->
-            if (finished.id is MediaId.Episode) AutoDownloadWorker.scheduleAfterPlayed(this)
+            val id = finished.id
+            if (id is MediaId.Episode) {
+                AutoDownloadWorker.scheduleAfterPlayed(this)
+                if (settings.playback.value.autoplayNextEpisode) playNextEpisode(id)
+            }
         }
 
         session = MediaLibrarySession.Builder(this, player, LibraryCallback())
@@ -95,6 +99,20 @@ class PlaybackService : MediaLibraryService() {
                     graph.lastPlayed.clear()
                 }
                 session.notifyChildrenChanged(MediaId.Root.asString(), 0, null)
+            }
+        }
+    }
+
+    private fun playNextEpisode(finished: MediaId.Episode) {
+        scope.launch {
+            val next = runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(finished) } }.getOrNull() ?: return@launch
+            try {
+                val open = graph.sessions.open(next)
+                player.setMediaItem(graph.sessions.mediaItem(open), open.startPositionMs)
+                player.prepare()
+                player.play()
+            } catch (e: IOException) {
+                Log.w(TAG, "Playing the next episode failed", e)
             }
         }
     }

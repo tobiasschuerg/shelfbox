@@ -106,6 +106,19 @@ class BrowseTree(
         return episode?.let { MediaId.Episode(show.id, it.episode.id) }
     }
 
+    /** The next older unfinished episode in "New episodes" after [finished], or the newest one. */
+    suspend fun nextEpisode(finished: MediaId.Episode): MediaId.Episode? {
+        // The server leaves finished episodes out of the recent ones, so find the position by date
+        val finishedEpisode = runCatching { repo.item(finished.itemId) }.getOrNull()
+            ?.media?.episodes?.firstOrNull { it.id == finished.episodeId }
+        val finishedDate = finishedEpisode?.let { it.publishedAt ?: it.addedAt }
+        val candidates = repo.newEpisodes(hideFinished = true)
+            .filterNot { it.itemId == finished.itemId && it.episode.id == finished.episodeId }
+        val next = finishedDate?.let { date -> candidates.firstOrNull { (it.episode.publishedAt ?: it.episode.addedAt ?: 0) < date } }
+            ?: candidates.firstOrNull()
+        return next?.let { MediaId.Episode(it.itemId, it.episode.id) }
+    }
+
     private suspend fun rootTabs(max: Int): List<MediaItem> {
         val libraries = runCatching { repo.libraries() }.getOrDefault(emptyList())
         val tabs = buildList {
