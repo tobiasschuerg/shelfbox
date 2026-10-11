@@ -3,14 +3,16 @@ package com.tobiasschuerg.shelfdrive.playback
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.text.format.DateFormat as AndroidDateFormat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaConstants
 import com.tobiasschuerg.shelfdrive.api.LibraryItem
 import com.tobiasschuerg.shelfdrive.api.MediaProgress
 import com.tobiasschuerg.shelfdrive.data.EpisodeEntry
-import java.text.DateFormat
-import java.util.Date
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.util.Locale
 
 /** Builds the [MediaItem]s of the browse tree. */
 class MediaItems(private val context: Context) {
@@ -68,8 +70,9 @@ class MediaItems(private val context: Context) {
     ): MediaItem {
         val episode = entry.episode
         // The remaining time is more useful than the date of an episode that's already started
-        val date = (episode.publishedAt ?: episode.addedAt)?.takeIf { it > 0 && !showRemaining }?.let { DATE_FORMAT.format(Date(it)) }
-        val subtitle = if (showShowTitle) listOfNotNull(entry.showTitle, date).joinToString(" · ") else date
+        val date = (episode.publishedAt ?: episode.addedAt)?.takeIf { it > 0 && !showRemaining }?.let(::formatDate)
+        // Date first, it is what tells new episodes apart
+        val subtitle = if (showShowTitle) listOfNotNull(date, entry.showTitle).joinToString(" · ") else date
         return playable(
             id = MediaId.Episode(entry.itemId, episode.id),
             title = episode.title,
@@ -155,6 +158,18 @@ class MediaItems(private val context: Context) {
         return MediaItem.Builder().setMediaId(id.asString()).setMediaMetadata(metadata).build()
     }
 
+    /** "Heute", "Gestern", "Montag", "3. Okt." or "3. Okt. 2025". */
+    private fun formatDate(epochMillis: Long): String {
+        val locale = Locale.getDefault()
+        return when (val relative = RelativeDate.of(epochMillis, System.currentTimeMillis())) {
+            RelativeDate.Today -> context.getString(R.string.date_today)
+            RelativeDate.Yesterday -> context.getString(R.string.date_yesterday)
+            is RelativeDate.ThisWeek -> relative.date.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
+            is RelativeDate.ThisYear -> relative.date.format(DateTimeFormatter.ofPattern(AndroidDateFormat.getBestDateTimePattern(locale, "dMMM"), locale))
+            is RelativeDate.Older -> relative.date.format(DateTimeFormatter.ofPattern(AndroidDateFormat.getBestDateTimePattern(locale, "dMMMyyyy"), locale))
+        }
+    }
+
     /** "noch 1 h 12 min", or null when the title hasn't been started or is finished. */
     private fun remainingText(progress: MediaProgress?, durationSeconds: Double): String? {
         if (progress == null || progress.isFinished || progress.currentTime <= 0) return null
@@ -169,7 +184,4 @@ class MediaItems(private val context: Context) {
         return context.getString(R.string.time_left, time)
     }
 
-    private companion object {
-        val DATE_FORMAT: DateFormat = DateFormat.getDateInstance(DateFormat.MEDIUM)
-    }
 }
