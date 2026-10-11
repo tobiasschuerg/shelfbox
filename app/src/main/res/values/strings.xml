@@ -54,6 +54,7 @@
     <string name="chapter_of">Chapter %1$d of %2$d</string>
     <string name="settings_autoplay">Play next episode</string>
     <string name="settings_autoplay_summary">Continue with the next unfinished episode from new episodes</string>
+    <string name="settings_auto_download_limit">Space for new episodes</string>
     <string name="bookmarks">Bookmarks</string>
     <string name="add_bookmark">Bookmark</string>
     <string name="delete_bookmark">Delete bookmark</string>

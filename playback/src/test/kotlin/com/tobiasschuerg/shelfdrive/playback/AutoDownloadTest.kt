@@ -1,6 +1,7 @@
 package com.tobiasschuerg.shelfdrive.playback
 
 import com.tobiasschuerg.shelfdrive.api.MediaProgress
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +31,14 @@ class AutoDownloadTest {
     fun `falls back to the last update without a finish time`() {
         assertTrue(AutoDownloadWorker.isPlayedLongEnough(progress(finished = true, finishedAt = null, lastUpdate = now - 2 * hour), now))
         assertFalse(AutoDownloadWorker.isPlayedLongEnough(progress(finished = true, finishedAt = null, lastUpdate = now), now))
+    }
+
+    @Test
+    fun `keeps the newest episodes that fit the limit`() {
+        val sized = listOf("a" to 400L, "b" to 500L, "c" to 200L)
+        assertEquals(listOf("a", "b"), AutoDownloadWorker.withinLimit(sized, 1_000))
+        assertEquals(listOf("a", "b", "c"), AutoDownloadWorker.withinLimit(sized, 1_100))
+        assertEquals(emptyList<String>(), AutoDownloadWorker.withinLimit(sized, 100))
     }
 
     private fun progress(finished: Boolean, finishedAt: Long?, lastUpdate: Long) = MediaProgress(

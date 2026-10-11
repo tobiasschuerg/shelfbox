@@ -3,6 +3,8 @@ package com.tobiasschuerg.shelfdrive.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -85,6 +87,17 @@ fun SettingsScreen(onClose: () -> Unit) {
                 graph.settings.update { it.copy(autoDownloadEpisodes = value) }
                 if (value) AutoDownloadWorker.runNow(context)
             }
+            if (settings.autoDownloadEpisodes) {
+                ChoiceRow(
+                    stringResource(R.string.settings_auto_download_limit),
+                    listOf(250, 500, 1000, 2000, 5000),
+                    settings.autoDownloadLimitMb,
+                    label = ::formatMegabytes,
+                ) { value ->
+                    graph.settings.update { it.copy(autoDownloadLimitMb = value) }
+                    AutoDownloadWorker.runNow(context)
+                }
+            }
             SwitchRow(stringResource(R.string.settings_wifi_only), null, settings.downloadOnWifiOnly) { value ->
                 graph.settings.update { it.copy(downloadOnWifiOnly = value) }
             }
@@ -105,6 +118,8 @@ fun SettingsScreen(onClose: () -> Unit) {
     }
 }
 
+fun formatMegabytes(megabytes: Int): String = if (megabytes >= 1000) "${megabytes / 1000.0}".removeSuffix(".0") + " GB" else "$megabytes MB"
+
 @Composable
 private fun Section(title: String) {
     Text(
@@ -115,6 +130,7 @@ private fun Section(title: String) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ChoiceRow(
     title: String,
@@ -125,7 +141,7 @@ private fun ChoiceRow(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { option ->
                 FilterChip(selected = option == selected, onClick = { onSelect(option) }, label = { Text(label(option)) })
             }

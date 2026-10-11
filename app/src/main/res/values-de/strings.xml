@@ -53,6 +53,7 @@
     <string name="chapter_of">Kapitel %1$d von %2$d</string>
     <string name="settings_autoplay">Nächste Folge abspielen</string>
     <string name="settings_autoplay_summary">Mit der nächsten ungehörten Folge aus den neuen Folgen weitermachen</string>
+    <string name="settings_auto_download_limit">Speicher für neue Folgen</string>
     <string name="bookmarks">Lesezeichen</string>
     <string name="add_bookmark">Lesezeichen</string>
     <string name="delete_bookmark">Lesezeichen löschen</string>

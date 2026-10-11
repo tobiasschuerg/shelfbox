@@ -12,14 +12,15 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.tobiasschuerg.shelfdrive.api.MediaProgress
+import com.tobiasschuerg.shelfdrive.api.PodcastEpisode
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.toJavaDuration
 
 /**
- * Keeps the [EPISODES] newest unfinished podcast episodes downloaded, and removes auto downloaded episodes
- * [REMOVE_AFTER] after they were finished.
+ * Keeps the [EPISODES] newest unfinished podcast episodes downloaded, as many as fit the size limit, and removes
+ * auto downloaded episodes [REMOVE_AFTER] after they were finished.
  */
 class AutoDownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -46,10 +47,18 @@ class AutoDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
             Log.w(TAG, "Loading new episodes failed", e)
             return Result.retry()
         }
-        newest.forEach { entry ->
-            val id = MediaId.Episode(entry.itemId, entry.episode.id)
+        val limitBytes = data.settings.playback.value.autoDownloadLimitMb * 1_000_000L
+        val keep = withinLimit(newest.map { MediaId.Episode(it.itemId, it.episode.id) to estimatedBytes(it.episode) }, limitBytes)
+
+        // Make room: auto downloads that dropped out and weren't started yet
+        graph.downloads.all().filter { it.auto }.forEach { download ->
+            val id = MediaId.playable(download.itemId, download.episodeId.ifEmpty { null })
+            val started = (repo.progressOf(id.itemId, id.episodeId)?.currentTime ?: 0.0) > 0
+            if (id !in keep && !started) graph.downloads.remove(id)
+        }
+        keep.forEach { id ->
             runCatching { graph.downloads.download(id, auto = true) }
-                .onFailure { Log.w(TAG, "Downloading ${entry.episode.title} failed", it) }
+                .onFailure { Log.w(TAG, "Downloading $id failed", it) }
         }
         return Result.success()
     }
@@ -59,6 +68,19 @@ class AutoDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
         const val EPISODES = 10
         val REMOVE_AFTER = 1.hours
         private val INTERVAL = 15.minutes
+
+        /** The leading entries whose sizes add up to at most [limitBytes]. */
+        internal fun <T> withinLimit(sized: List<Pair<T, Long>>, limitBytes: Long): List<T> {
+            var total = 0L
+            return sized.takeWhile { (_, bytes) ->
+                total += bytes
+                total <= limitBytes
+            }.map { it.first }
+        }
+
+        /** The file size, or a guess from the duration at 128 kbit/s when the server doesn't know it. */
+        private fun estimatedBytes(episode: PodcastEpisode): Long =
+            episode.size?.takeIf { it > 0 } ?: (episode.duration * 16_000).toLong()
 
         internal fun isPlayedLongEnough(progress: MediaProgress?, now: Long): Boolean {
             if (progress?.isFinished != true) return false
