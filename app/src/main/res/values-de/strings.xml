@@ -43,6 +43,8 @@
     <string name="settings_library">Bibliothek</string>
     <string name="settings_hide_finished">Beendete Folgen ausblenden</string>
     <string name="settings_hide_finished_summary">Bei neuen Folgen und in Podcast-Folgenlisten</string>
+    <string name="settings_auto_download">Neue Folgen herunterladen</string>
+    <string name="settings_auto_download_summary">Hält die 10 neuesten ungehörten Folgen bereit und löscht sie eine Stunde nach dem Anhören</string>
     <string name="settings_wifi_only">Nur über WLAN herunterladen</string>
     <string name="settings_account">Konto</string>
     <string name="settings_logged_in_as">%1$s auf %2$s</string>

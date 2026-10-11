@@ -67,7 +67,9 @@ class PlaybackService : MediaLibraryService() {
         exoPlayer.setPlaybackSpeed(settings.playback.value.speed)
         player = ShelfPlayer(exoPlayer, graph.sessions, settings)
         sleepTimer = SleepTimer(exoPlayer, scope)
-        sync = ProgressSync(player, graph.sessions, graph.data, graph.lastPlayed, scope, graph.scope)
+        sync = ProgressSync(player, graph.sessions, graph.data, graph.lastPlayed, scope, graph.scope) { finished ->
+            if (finished.id is MediaId.Episode) AutoDownloadWorker.scheduleAfterPlayed(this)
+        }
 
         session = MediaLibrarySession.Builder(this, player, LibraryCallback())
             .apply { launchIntent()?.let(::setSessionActivity) }

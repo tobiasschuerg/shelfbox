@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.tobiasschuerg.shelfdrive.AccountActions
 import com.tobiasschuerg.shelfdrive.R
 import com.tobiasschuerg.shelfdrive.data.dataGraph
+import com.tobiasschuerg.shelfdrive.playback.AutoDownloadWorker
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -76,6 +77,10 @@ fun SettingsScreen(onClose: () -> Unit) {
             Section(stringResource(R.string.settings_library))
             SwitchRow(stringResource(R.string.settings_hide_finished), stringResource(R.string.settings_hide_finished_summary), settings.hideFinishedEpisodes) { value ->
                 graph.settings.update { it.copy(hideFinishedEpisodes = value) }
+            }
+            SwitchRow(stringResource(R.string.settings_auto_download), stringResource(R.string.settings_auto_download_summary), settings.autoDownloadEpisodes) { value ->
+                graph.settings.update { it.copy(autoDownloadEpisodes = value) }
+                if (value) AutoDownloadWorker.runNow(context)
             }
             SwitchRow(stringResource(R.string.settings_wifi_only), null, settings.downloadOnWifiOnly) { value ->
                 graph.settings.update { it.copy(downloadOnWifiOnly = value) }

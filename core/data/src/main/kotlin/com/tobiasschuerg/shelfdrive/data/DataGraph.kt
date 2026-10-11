@@ -10,6 +10,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.tobiasschuerg.shelfdrive.api.AbsApi
+import com.tobiasschuerg.shelfdrive.data.db.MIGRATION_1_2
 import com.tobiasschuerg.shelfdrive.data.db.ShelfDatabase
 import okhttp3.Cache
 import okhttp3.OkHttpClient
@@ -33,7 +34,8 @@ class DataGraph(context: Context) {
     val api = AbsApi(accounts, okHttp)
 
     val database: ShelfDatabase = Room.databaseBuilder(appContext, ShelfDatabase::class.java, "shelfdrive.db")
-        .fallbackToDestructiveMigration(dropAllTables = true)
+        // Downloads live in the database, so no destructive migrations
+        .addMigrations(MIGRATION_1_2)
         .build()
 
     val repository = Repository(api, database)

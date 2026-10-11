@@ -28,6 +28,7 @@ class ProgressSync(
     private val scope: CoroutineScope,
     /** Outlives the service, so the final sync still goes out after it is destroyed. */
     private val sendScope: CoroutineScope,
+    private val onFinished: (OpenSession) -> Unit = {},
 ) : Player.Listener {
 
     private var current: OpenSession? = null
@@ -70,6 +71,7 @@ class ProgressSync(
             send(snapshot, final = true)
             data.repository.markFinished(session.id.itemId, session.id.episodeId, true)
         }
+        onFinished(session)
         sessions.forget(session)
         current = null
     }

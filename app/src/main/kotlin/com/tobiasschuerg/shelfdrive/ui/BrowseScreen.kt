@@ -59,6 +59,7 @@ import androidx.media3.session.MediaConstants
 import coil3.compose.AsyncImage
 import com.tobiasschuerg.shelfdrive.R
 import com.tobiasschuerg.shelfdrive.data.dataGraph
+import com.tobiasschuerg.shelfdrive.playback.AutoDownloadWorker
 import com.tobiasschuerg.shelfdrive.playback.DownloadState
 import com.tobiasschuerg.shelfdrive.playback.MediaId
 import com.tobiasschuerg.shelfdrive.playback.PlaybackGraph
@@ -269,6 +270,7 @@ private fun ItemMenu(id: MediaId.Playable, finished: Boolean, onChanged: () -> U
                     open = false
                     scope.launch {
                         runCatching { context.dataGraph.repository.markFinished(id.itemId, id.episodeId, !finished) }
+                        if (!finished && id is MediaId.Episode) AutoDownloadWorker.scheduleAfterPlayed(context)
                         onChanged()
                     }
                 },

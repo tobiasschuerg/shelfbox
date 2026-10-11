@@ -1,5 +1,6 @@
 package com.tobiasschuerg.shelfdrive.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -8,6 +9,8 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /** Raw JSON of an API response, so browsing works offline and a slow car connection shows something right away. */
@@ -39,6 +42,9 @@ data class DownloadEntity(
     /** A [com.tobiasschuerg.shelfdrive.api.PlaybackSession] snapshot, enough to play without the server. */
     val sessionJson: String,
     val addedAt: Long,
+    /** Downloaded automatically, and removed again once played. A manual download of the same title clears it. */
+    @ColumnInfo(defaultValue = "0")
+    val auto: Boolean = false,
 )
 
 @Dao
@@ -95,10 +101,16 @@ interface DownloadDao {
 
 @Database(
     entities = [CacheEntry::class, PendingProgress::class, DownloadEntity::class],
-    version = 1,
+    version = 2,
 )
 abstract class ShelfDatabase : RoomDatabase() {
     abstract fun cache(): CacheDao
     abstract fun pendingProgress(): PendingProgressDao
     abstract fun downloads(): DownloadDao
+}
+
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE download ADD COLUMN auto INTEGER NOT NULL DEFAULT 0")
+    }
 }

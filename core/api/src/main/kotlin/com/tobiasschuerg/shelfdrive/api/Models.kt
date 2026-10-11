@@ -48,6 +48,7 @@ data class MediaProgress(
     val isFinished: Boolean = false,
     val hideFromContinueListening: Boolean = false,
     val lastUpdate: Long = 0,
+    val finishedAt: Long? = null,
 )
 
 @Serializable

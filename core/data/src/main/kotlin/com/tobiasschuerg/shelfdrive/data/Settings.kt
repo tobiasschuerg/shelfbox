@@ -18,6 +18,8 @@ data class PlaybackSettings(
     val hideFinishedEpisodes: Boolean = true,
     /** Wi-Fi only downloads. */
     val downloadOnWifiOnly: Boolean = true,
+    /** Keep the newest unfinished episodes downloaded, and remove them again an hour after they were played. */
+    val autoDownloadEpisodes: Boolean = true,
 )
 
 class Settings(context: Context) {
@@ -39,6 +41,7 @@ class Settings(context: Context) {
             putInt("sleep_minutes", updated.sleepTimerMinutes)
             putBoolean("hide_finished_episodes", updated.hideFinishedEpisodes)
             putBoolean("download_wifi_only", updated.downloadOnWifiOnly)
+            putBoolean("auto_download_episodes", updated.autoDownloadEpisodes)
         }
     }
 
@@ -52,6 +55,7 @@ class Settings(context: Context) {
             sleepTimerMinutes = prefs.getInt("sleep_minutes", defaults.sleepTimerMinutes),
             hideFinishedEpisodes = prefs.getBoolean("hide_finished_episodes", defaults.hideFinishedEpisodes),
             downloadOnWifiOnly = prefs.getBoolean("download_wifi_only", defaults.downloadOnWifiOnly),
+            autoDownloadEpisodes = prefs.getBoolean("auto_download_episodes", defaults.autoDownloadEpisodes),
         )
     }
 }

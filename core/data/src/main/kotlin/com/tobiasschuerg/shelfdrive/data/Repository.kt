@@ -66,7 +66,7 @@ class Repository(
         val podcastLibraries = libraries().filter { it.isPodcast }
         podcastLibraries.map { library ->
             async {
-                cached("recent-episodes:${library.id}", VOLATILE) { api.recentEpisodes(library.id, limit) }
+                cached("recent-episodes:${library.id}", VOLATILE) { api.recentEpisodes(library.id, RECENT_EPISODES) }
             }
         }.awaitAll().flatten()
             .sortedByDescending { it.publishedAt ?: it.addedAt ?: 0 }
@@ -146,6 +146,8 @@ class Repository(
     fun updateLocalProgress(itemId: String, episodeId: String?, currentTime: Double, duration: Double, isFinished: Boolean) {
         val key = ProgressKey(itemId, episodeId)
         _progress.update { map ->
+            val now = clock()
+            val finishedAt = if (isFinished) map[key]?.finishedAt?.takeIf { map[key]?.isFinished == true } ?: now else null
             map + (key to MediaProgress(
                 libraryItemId = itemId,
                 episodeId = episodeId,
@@ -153,7 +155,8 @@ class Repository(
                 progress = if (duration > 0) currentTime / duration else 0.0,
                 currentTime = currentTime,
                 isFinished = isFinished,
-                lastUpdate = clock(),
+                lastUpdate = now,
+                finishedAt = finishedAt,
             ))
         }
     }
@@ -229,11 +232,15 @@ class Repository(
         currentTime = currentTime,
         isFinished = isFinished,
         lastUpdate = updatedAt,
+        finishedAt = if (isFinished) updatedAt else null,
     )
 
     private companion object {
         /** Lists that change while listening, always asked for unless offline. */
         val VOLATILE = Duration.ZERO
+
+        /** Fetched per library, enough to still fill the list after hiding finished ones. */
+        const val RECENT_EPISODES = 50
         val NETWORK_TIMEOUT = 8.seconds
     }
 }
