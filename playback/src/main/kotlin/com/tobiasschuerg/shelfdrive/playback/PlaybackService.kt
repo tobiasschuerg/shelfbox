@@ -25,10 +25,12 @@ import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -38,7 +40,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
-@OptIn(UnstableApi::class)
+@OptIn(UnstableApi::class, FlowPreview::class)
 class PlaybackService : MediaLibraryService() {
 
     private val scope = MainScope()
@@ -101,8 +103,20 @@ class PlaybackService : MediaLibraryService() {
                 if (mediaItem?.mediaId == mediaId) return
                 mediaId = mediaItem?.mediaId
                 session.setMediaButtonPreferences(mediaButtons())
+                refreshCarLists()
             }
         })
+        // Lists open in the car show finished and downloaded state, refresh them when that changes
+        scope.launch {
+            combine(
+                graph.downloads.states.map { states -> states.filterValues { it == DownloadState.Completed }.keys },
+                graph.data.repository.progress.map { progress -> progress.filterValues { it.isFinished }.keys },
+            ) { downloaded, finished -> downloaded to finished }
+                .distinctUntilChanged()
+                .drop(1)
+                .debounce(2_000)
+                .collect { refreshCarLists() }
+        }
         // Stop and forget everything on logout
         scope.launch {
             graph.data.accounts.account.map { it?.userId }.distinctUntilChanged().drop(1).collect { userId ->
@@ -114,6 +128,13 @@ class PlaybackService : MediaLibraryService() {
                 session.notifyChildrenChanged(MediaId.Root.asString(), 0, null)
             }
         }
+    }
+
+    /** Parent ids browsers are subscribed to, i.e. lists that are open on the car screen. */
+    private val subscriptions: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    private fun refreshCarLists() {
+        subscriptions.forEach { session.notifyChildrenChanged(it, Int.MAX_VALUE, null) }
     }
 
     private fun playNextEpisode(finished: MediaId.Episode) {
@@ -249,6 +270,31 @@ class PlaybackService : MediaLibraryService() {
                 .setAvailableSessionCommands(commands)
                 .setMediaButtonPreferences(mediaButtons())
                 .build()
+        }
+
+        override fun onSubscribe(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> {
+            // The default implementation asks onGetItem, which only knows playable items
+            val id = MediaId.parse(parentId)
+            if (id == null || id is MediaId.Playable) return Futures.immediateFuture(LibraryResult.ofError(SessionError.ERROR_BAD_VALUE))
+            subscriptions += parentId
+            if (browser.controllerVersion != MediaSession.ControllerInfo.LEGACY_CONTROLLER_VERSION) {
+                session.notifyChildrenChanged(browser, parentId, Int.MAX_VALUE, params)
+            }
+            return Futures.immediateFuture(LibraryResult.ofVoid())
+        }
+
+        override fun onUnsubscribe(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+        ): ListenableFuture<LibraryResult<Void>> {
+            subscriptions -= parentId
+            return Futures.immediateFuture(LibraryResult.ofVoid())
         }
 
         override fun onGetLibraryRoot(
