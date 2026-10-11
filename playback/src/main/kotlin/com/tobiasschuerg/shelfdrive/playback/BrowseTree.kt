@@ -20,7 +20,11 @@ class BrowseTree(
     private val downloads: Downloads,
 ) {
 
-    val items = MediaItems(context) { downloads.state(it) == DownloadState.Completed }
+    val items = MediaItems(
+        context,
+        isDownloaded = { downloads.state(it) == DownloadState.Completed },
+        speed = { data.settings.playback.value.speed },
+    )
 
     private val repo get() = data.repository
     private val hideFinished get() = data.settings.playback.value.hideFinishedEpisodes

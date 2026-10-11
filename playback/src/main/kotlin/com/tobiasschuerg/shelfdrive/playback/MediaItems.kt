@@ -18,6 +18,7 @@ import java.util.Locale
 class MediaItems(
     private val context: Context,
     private val isDownloaded: (MediaId.Playable) -> Boolean = { false },
+    private val speed: () -> Float = { 1f },
 ) {
 
     fun coverUri(itemId: String): Uri = CoverProvider.uri(context, itemId)
@@ -180,7 +181,8 @@ class MediaItems(
         if (progress == null || progress.isFinished || progress.currentTime <= 0) return null
         val duration = progress.duration.takeIf { it > 0 } ?: durationSeconds
         if (duration <= 0) return null
-        val minutes = ((duration - progress.currentTime) / 60).toInt().coerceAtLeast(1)
+        // At the playback speed, that's the time it really takes
+        val minutes = ((duration - progress.currentTime) / speed().coerceAtLeast(0.1f) / 60).toInt().coerceAtLeast(1)
         val time = if (minutes >= 60) {
             context.getString(R.string.duration_hours_minutes, minutes / 60, minutes % 60)
         } else {
