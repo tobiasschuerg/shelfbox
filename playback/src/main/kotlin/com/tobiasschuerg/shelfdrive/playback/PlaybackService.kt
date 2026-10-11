@@ -1,0 +1,385 @@
+package com.tobiasschuerg.shelfdrive.playback
+
+import android.app.PendingIntent
+import android.content.Intent
+import android.os.Bundle
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CommandButton
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaConstants
+import androidx.media3.session.MediaLibraryService
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
+import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.guava.future
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+
+@OptIn(UnstableApi::class)
+class PlaybackService : MediaLibraryService() {
+
+    private val scope = MainScope()
+    private lateinit var graph: PlaybackGraph
+    private lateinit var exoPlayer: ExoPlayer
+    private lateinit var player: ShelfPlayer
+    private lateinit var session: MediaLibrarySession
+    private lateinit var sync: ProgressSync
+    private lateinit var sleepTimer: SleepTimer
+
+    private val settings get() = graph.data.settings
+    private val tree get() = graph.browseTree
+
+    override fun onCreate() {
+        super.onCreate()
+        graph = PlaybackGraph.get(this)
+        exoPlayer = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(
+                SessionMediaSourceFactory(graph.sessions, graph.data.api, DefaultMediaSourceFactory(graph.dataSourceFactory)),
+            )
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(),
+                true,
+            )
+            .setHandleAudioBecomingNoisy(true)
+            .setWakeMode(C.WAKE_MODE_NETWORK)
+            .build()
+        exoPlayer.setPlaybackSpeed(settings.playback.value.speed)
+        player = ShelfPlayer(exoPlayer, graph.sessions, settings)
+        sleepTimer = SleepTimer(exoPlayer, scope)
+        sync = ProgressSync(player, graph.sessions, graph.data, graph.lastPlayed, scope, graph.scope)
+
+        session = MediaLibrarySession.Builder(this, player, LibraryCallback())
+            .apply { launchIntent()?.let(::setSessionActivity) }
+            .build()
+
+        // Keep the car buttons in sync with the speed and the sleep timer
+        scope.launch {
+            combine(settings.playback.map { it.speed }.distinctUntilChanged(), sleepTimer.endsAt) { _, endsAt -> endsAt }
+                .collect { endsAt ->
+                    session.setMediaButtonPreferences(mediaButtons())
+                    session.sessionExtras = Bundle().apply { if (endsAt != null) putLong(PlayerCommands.EXTRA_SLEEP_ENDS_AT, endsAt) }
+                }
+        }
+        scope.launch {
+            settings.playback.map { it.speed }.distinctUntilChanged().drop(1).collect { exoPlayer.setPlaybackSpeed(it) }
+        }
+        // Stop and forget everything on logout
+        scope.launch {
+            graph.data.accounts.account.map { it?.userId }.distinctUntilChanged().drop(1).collect { userId ->
+                if (userId == null) {
+                    player.stop()
+                    player.clearMediaItems()
+                    graph.lastPlayed.clear()
+                }
+                session.notifyChildrenChanged(MediaId.Root.asString(), 0, null)
+            }
+        }
+    }
+
+    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession = session
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!player.playWhenReady || player.mediaItemCount == 0) {
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        sync.release()
+        session.release()
+        player.release()
+        sleepTimer.cancel()
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun launchIntent(): PendingIntent? {
+        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return null
+        return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    private fun mediaButtons(): List<CommandButton> {
+        val playback = settings.playback.value
+        val sleeping = sleepTimer.endsAt.value != null
+        return listOf(
+            CommandButton.Builder(skipBackIcon(playback.skipBackSeconds))
+                .setPlayerCommand(Player.COMMAND_SEEK_BACK)
+                .setDisplayName("-${playback.skipBackSeconds}s")
+                .setSlots(CommandButton.SLOT_BACK)
+                .build(),
+            CommandButton.Builder(skipForwardIcon(playback.skipForwardSeconds))
+                .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
+                .setDisplayName("+${playback.skipForwardSeconds}s")
+                .setSlots(CommandButton.SLOT_FORWARD)
+                .build(),
+            CommandButton.Builder(speedIcon(playback.speed))
+                .setSessionCommand(PlayerCommands.CYCLE_SPEED)
+                .setDisplayName("${getString(R.string.command_speed)} ${formatSpeed(playback.speed)}")
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(if (sleeping) R.drawable.ic_sleep else R.drawable.ic_sleep_off)
+                .setSessionCommand(PlayerCommands.CYCLE_SLEEP)
+                .setDisplayName(sleepLabel())
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .setDisplayName(getString(R.string.command_previous_chapter))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_NEXT)
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
+                .setDisplayName(getString(R.string.command_next_chapter))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+        )
+    }
+
+    private fun sleepLabel(): String {
+        val remaining = sleepTimer.remainingMs ?: return getString(R.string.command_sleep)
+        val minutes = (remaining + 59_999) / 60_000
+        return "${getString(R.string.command_sleep)} ${minutes}min"
+    }
+
+    private inner class LibraryCallback : MediaLibrarySession.Callback {
+
+        /** Search results per browser, Android Auto asks for them right after the search. */
+        private val searchResults = ConcurrentHashMap<String, List<MediaItem>>()
+
+        @Volatile
+        private var maxRootTabs = BrowseTree.DEFAULT_ROOT_TABS
+
+        override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult {
+            val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
+                .add(PlayerCommands.CYCLE_SPEED)
+                .add(PlayerCommands.CYCLE_SLEEP)
+                .add(PlayerCommands.SET_SLEEP)
+                .build()
+            return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
+                .setAvailableSessionCommands(commands)
+                .setMediaButtonPreferences(mediaButtons())
+                .build()
+        }
+
+        override fun onGetLibraryRoot(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<MediaItem>> {
+            params?.extras?.getInt(MediaConstants.EXTRAS_KEY_ROOT_CHILDREN_LIMIT, 0)?.takeIf { it > 0 }?.let { maxRootTabs = it }
+            val extras = Bundle().apply {
+                putBoolean(SEARCH_SUPPORTED, true)
+                putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
+                putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM)
+            }
+            val rootParams = LibraryParams.Builder().setExtras(extras).build()
+            return Futures.immediateFuture(LibraryResult.ofItem(tree.root(), rootParams))
+        }
+
+        override fun onGetChildren(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            parentId: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.Default) {
+            val id = MediaId.parse(parentId) ?: return@future LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+            if (graph.data.accounts.account.value == null) return@future notLoggedIn()
+            try {
+                val children = tree.children(id, maxRootTabs)
+                LibraryResult.ofItemList(children.page(page, pageSize), params)
+            } catch (e: IOException) {
+                Log.w(TAG, "Loading $parentId failed", e)
+                LibraryResult.ofError(SessionError(SessionError.ERROR_IO, getString(R.string.error_offline)))
+            }
+        }
+
+        override fun onGetItem(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            mediaId: String,
+        ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.Default) {
+            val item = MediaId.parse(mediaId)?.let { runCatching { tree.item(it) }.getOrNull() }
+            if (item == null) LibraryResult.ofError(SessionError.ERROR_BAD_VALUE) else LibraryResult.ofItem(item, null)
+        }
+
+        override fun onSearch(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<Void>> = scope.future(Dispatchers.Default) {
+            val results = runCatching { tree.search(query) }.getOrDefault(emptyList())
+            searchResults[browser.packageName] = results
+            session.notifySearchResultChanged(browser, query, results.size, params)
+            LibraryResult.ofVoid()
+        }
+
+        override fun onGetSearchResult(
+            session: MediaLibrarySession,
+            browser: MediaSession.ControllerInfo,
+            query: String,
+            page: Int,
+            pageSize: Int,
+            params: LibraryParams?,
+        ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.Default) {
+            val results = searchResults[browser.packageName] ?: runCatching { tree.search(query) }.getOrDefault(emptyList())
+            LibraryResult.ofItemList(results.page(page, pageSize), params)
+        }
+
+        override fun onAddMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+        ): ListenableFuture<List<MediaItem>> = scope.future {
+            listOfNotNull(resolve(mediaItems.firstOrNull())?.first)
+        }
+
+        override fun onSetMediaItems(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            mediaItems: List<MediaItem>,
+            startIndex: Int,
+            startPositionMs: Long,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            val requested = mediaItems.getOrNull(startIndex.coerceAtLeast(0)) ?: mediaItems.firstOrNull()
+            val (item, resumeAt) = resolve(requested) ?: throw IllegalArgumentException("Nothing to play")
+            val position = if (startPositionMs != C.TIME_UNSET && startPositionMs > 0) startPositionMs else resumeAt
+            MediaSession.MediaItemsWithStartPosition(listOf(item), 0, position)
+        }
+
+        override fun onPlaybackResumption(
+            mediaSession: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            isForPlayback: Boolean,
+        ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
+            val id = graph.lastPlayed.mediaId ?: throw IllegalStateException("Nothing played yet")
+            if (!isForPlayback) {
+                // Only metadata for the system UI, don't open a listening session yet
+                val item = withContext(Dispatchers.Default) { tree.item(id) } ?: throw IllegalStateException("Unknown item")
+                return@future MediaSession.MediaItemsWithStartPosition(listOf(item), 0, graph.lastPlayed.positionMs)
+            }
+            val (item, resumeAt) = resolve(MediaItem.Builder().setMediaId(id.asString()).build()) ?: throw IllegalStateException()
+            MediaSession.MediaItemsWithStartPosition(listOf(item), 0, resumeAt)
+        }
+
+        override fun onCustomCommand(
+            session: MediaSession,
+            controller: MediaSession.ControllerInfo,
+            customCommand: SessionCommand,
+            args: Bundle,
+        ): ListenableFuture<SessionResult> {
+            when (customCommand.customAction) {
+                PlayerCommands.CYCLE_SPEED.customAction -> settings.update { playback ->
+                    val next = PlayerCommands.SPEEDS.firstOrNull { it > playback.speed + 0.01f } ?: PlayerCommands.SPEEDS.first()
+                    playback.copy(speed = next)
+                }
+
+                PlayerCommands.CYCLE_SLEEP.customAction -> {
+                    val preferred = settings.playback.value.sleepTimerMinutes
+                    sleepTimer.cycle((listOf(preferred) + PlayerCommands.SLEEP_PRESETS_MINUTES.filter { it > preferred }).distinct())
+                }
+
+                PlayerCommands.SET_SLEEP.customAction -> {
+                    val minutes = args.getInt(PlayerCommands.ARG_MINUTES, 0)
+                    if (minutes > 0) sleepTimer.start(minutes) else sleepTimer.cancel()
+                }
+
+                else -> return super.onCustomCommand(session, controller, customCommand, args)
+            }
+            return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        /** Opens a listening session for a browse item or a voice search ("play <query>"). */
+        private suspend fun resolve(requested: MediaItem?): Pair<MediaItem, Long>? {
+            requested ?: return null
+            val id = MediaId.parse(requested.mediaId) as? MediaId.Playable
+                ?: requested.requestMetadata.searchQuery?.let { query ->
+                    withContext(Dispatchers.Default) { tree.playableFor(query) }
+                }
+                ?: graph.lastPlayed.mediaId
+                ?: return null
+            return try {
+                val open = graph.sessions.open(id)
+                graph.sessions.mediaItem(open) to open.startPositionMs
+            } catch (e: IOException) {
+                Log.w(TAG, "Opening $id failed", e)
+                session.sendError(SessionError(SessionError.ERROR_IO, getString(R.string.error_offline)))
+                null
+            }
+        }
+
+        private fun <T : Any> notLoggedIn(): LibraryResult<T> {
+            val extras = Bundle().apply {
+                putString(MediaConstants.EXTRAS_KEY_ERROR_RESOLUTION_ACTION_LABEL_COMPAT, getString(R.string.error_open_app))
+                launchIntent()?.let { putParcelable(MediaConstants.EXTRAS_KEY_ERROR_RESOLUTION_ACTION_INTENT_COMPAT, it) }
+            }
+            return LibraryResult.ofError<T>(
+                SessionError(SessionError.ERROR_SESSION_AUTHENTICATION_EXPIRED, getString(R.string.error_not_logged_in), extras),
+            )
+        }
+    }
+
+    private companion object {
+        const val TAG = "PlaybackService"
+        const val SEARCH_SUPPORTED = "android.media.browse.SEARCH_SUPPORTED"
+
+        fun <T> List<T>.page(page: Int, pageSize: Int): ImmutableList<T> {
+            if (pageSize <= 0 || pageSize == Int.MAX_VALUE) return ImmutableList.copyOf(this)
+            val from = page * pageSize
+            if (from >= size) return ImmutableList.of()
+            return ImmutableList.copyOf(subList(from, minOf(size, from + pageSize)))
+        }
+
+        fun formatSpeed(speed: Float) = if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
+
+        fun speedIcon(speed: Float) = when {
+            speed < 0.9f -> CommandButton.ICON_PLAYBACK_SPEED_0_8
+            speed < 1.1f -> CommandButton.ICON_PLAYBACK_SPEED_1_0
+            speed < 1.35f -> CommandButton.ICON_PLAYBACK_SPEED_1_2
+            speed < 1.65f -> CommandButton.ICON_PLAYBACK_SPEED_1_5
+            speed < 1.9f -> CommandButton.ICON_PLAYBACK_SPEED_1_8
+            else -> CommandButton.ICON_PLAYBACK_SPEED_2_0
+        }
+
+        fun skipBackIcon(seconds: Int) = when (seconds) {
+            5 -> CommandButton.ICON_SKIP_BACK_5
+            10 -> CommandButton.ICON_SKIP_BACK_10
+            15 -> CommandButton.ICON_SKIP_BACK_15
+            30 -> CommandButton.ICON_SKIP_BACK_30
+            else -> CommandButton.ICON_SKIP_BACK
+        }
+
+        fun skipForwardIcon(seconds: Int) = when (seconds) {
+            5 -> CommandButton.ICON_SKIP_FORWARD_5
+            10 -> CommandButton.ICON_SKIP_FORWARD_10
+            15 -> CommandButton.ICON_SKIP_FORWARD_15
+            30 -> CommandButton.ICON_SKIP_FORWARD_30
+            else -> CommandButton.ICON_SKIP_FORWARD
+        }
+    }
+}
+

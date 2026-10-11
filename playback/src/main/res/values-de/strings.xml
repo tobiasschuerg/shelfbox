@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_continue">Weiterhören</string>
+    <string name="browse_new_episodes">Neue Folgen</string>
+    <string name="browse_libraries">Bibliotheken</string>
+    <string name="browse_downloads">Downloads</string>
+    <string name="browse_shows">Podcasts</string>
+    <string name="browse_series">Serien</string>
+    <string name="browse_authors">Autoren</string>
+    <string name="browse_collections">Sammlungen</string>
+    <string name="browse_titles">Alle Titel</string>
+    <string name="browse_recently_added">Neu hinzugefügt</string>
+    <string name="browse_books_count">%d Bücher</string>
+    <string name="browse_group">%1$s – %2$s</string>
+    <string name="command_speed">Wiedergabegeschwindigkeit</string>
+    <string name="command_sleep">Schlaftimer</string>
+    <string name="command_sleep_off">Schlaftimer aus</string>
+    <string name="command_previous_chapter">Vorheriges Kapitel</string>
+    <string name="command_next_chapter">Nächstes Kapitel</string>
+    <string name="error_not_logged_in">Bitte zuerst am Handy anmelden</string>
+    <string name="error_offline">Der Server ist nicht erreichbar und dieser Titel ist nicht heruntergeladen</string>
+    <string name="error_open_app">App öffnen</string>
+    <string name="download_channel">Downloads</string>
+    <string name="download_progress">Lädt herunter</string>
+    <string name="time_left">noch %s</string>
+</resources>

@@ -1,0 +1,150 @@
+package com.tobiasschuerg.shelfdrive.playback
+
+import android.content.Context
+import android.net.Uri
+import android.os.Bundle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.session.MediaConstants
+import com.tobiasschuerg.shelfdrive.api.LibraryItem
+import com.tobiasschuerg.shelfdrive.api.MediaProgress
+import com.tobiasschuerg.shelfdrive.data.EpisodeEntry
+import java.text.DateFormat
+import java.util.Date
+
+/** Builds the [MediaItem]s of the browse tree. */
+class MediaItems(private val context: Context) {
+
+    fun coverUri(itemId: String): Uri = CoverProvider.uri(context, itemId)
+
+    fun folder(
+        id: MediaId,
+        title: String,
+        subtitle: String? = null,
+        artworkItemId: String? = null,
+        childStyle: Int = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+        mediaType: Int = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+    ): MediaItem {
+        val extras = Bundle().apply {
+            putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, childStyle)
+            putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, childStyle)
+        }
+        val metadata = MediaMetadata.Builder()
+            .setTitle(title)
+            .setSubtitle(subtitle)
+            .setArtworkUri(artworkItemId?.let(::coverUri))
+            .setIsBrowsable(true)
+            .setIsPlayable(false)
+            .setMediaType(mediaType)
+            .setExtras(extras)
+            .build()
+        return MediaItem.Builder().setMediaId(id.asString()).setMediaMetadata(metadata).build()
+    }
+
+    fun book(item: LibraryItem, progress: MediaProgress?, groupTitle: String? = null): MediaItem {
+        val metadata = item.media.metadata
+        val sequence = metadata.series.firstOrNull()?.sequence
+        return playable(
+            id = MediaId.Book(item.id),
+            title = metadata.title.orEmpty(),
+            subtitle = listOfNotNull(metadata.displayAuthor, sequence?.let { "#$it" }).joinToString(" · ").ifEmpty { null },
+            artist = metadata.displayAuthor,
+            albumTitle = metadata.seriesName?.takeIf { it.isNotBlank() },
+            artworkItemId = item.id,
+            durationSeconds = item.media.duration,
+            progress = progress,
+            mediaType = MediaMetadata.MEDIA_TYPE_AUDIO_BOOK,
+            groupTitle = groupTitle,
+        )
+    }
+
+    fun episode(entry: EpisodeEntry, progress: MediaProgress?, showShowTitle: Boolean, groupTitle: String? = null): MediaItem {
+        val episode = entry.episode
+        val date = (episode.publishedAt ?: episode.addedAt)?.takeIf { it > 0 }?.let { DATE_FORMAT.format(Date(it)) }
+        val subtitle = if (showShowTitle) listOfNotNull(entry.showTitle, date).joinToString(" · ") else date
+        return playable(
+            id = MediaId.Episode(entry.itemId, episode.id),
+            title = episode.title,
+            subtitle = subtitle,
+            artist = entry.showAuthor ?: entry.showTitle,
+            albumTitle = entry.showTitle,
+            artworkItemId = entry.itemId,
+            durationSeconds = episode.duration.takeIf { it > 0 } ?: episode.audioTrack?.duration ?: 0.0,
+            progress = progress,
+            mediaType = MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE,
+            groupTitle = groupTitle,
+        )
+    }
+
+    /** A continue-listening entry, which is either a book or the episode last played of a show. */
+    fun inProgress(item: LibraryItem, progress: (String, String?) -> MediaProgress?): MediaItem {
+        val episode = item.recentEpisode
+        return if (item.isPodcast && episode != null) {
+            val entry = EpisodeEntry(item.id, item.libraryId, episode, item.media.metadata.title, item.media.metadata.displayAuthor)
+            episode(entry, progress(item.id, episode.id), showShowTitle = true)
+        } else {
+            book(item, progress(item.id, null))
+        }
+    }
+
+    fun downloaded(id: MediaId.Playable, title: String, author: String?, durationSeconds: Double, progress: MediaProgress?) = playable(
+        id = id,
+        title = title,
+        subtitle = author,
+        artist = author,
+        albumTitle = null,
+        artworkItemId = id.itemId,
+        durationSeconds = durationSeconds,
+        progress = progress,
+        mediaType = if (id is MediaId.Episode) MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE else MediaMetadata.MEDIA_TYPE_AUDIO_BOOK,
+        groupTitle = null,
+    )
+
+    private fun playable(
+        id: MediaId.Playable,
+        title: String,
+        subtitle: String?,
+        artist: String?,
+        albumTitle: String?,
+        artworkItemId: String,
+        durationSeconds: Double,
+        progress: MediaProgress?,
+        mediaType: Int,
+        groupTitle: String?,
+    ): MediaItem {
+        val extras = Bundle()
+        when {
+            progress == null || (progress.currentTime <= 0.0 && !progress.isFinished) ->
+                extras.putInt(MediaConstants.EXTRAS_KEY_COMPLETION_STATUS, MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_NOT_PLAYED)
+
+            progress.isFinished ->
+                extras.putInt(MediaConstants.EXTRAS_KEY_COMPLETION_STATUS, MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_FULLY_PLAYED)
+
+            else -> {
+                extras.putInt(MediaConstants.EXTRAS_KEY_COMPLETION_STATUS, MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_PARTIALLY_PLAYED)
+                val fraction = progress.progress.takeIf { it > 0 }
+                    ?: if (durationSeconds > 0) progress.currentTime / durationSeconds else 0.0
+                extras.putDouble(MediaConstants.EXTRAS_KEY_COMPLETION_PERCENTAGE, fraction.coerceIn(0.0, 1.0))
+            }
+        }
+        if (groupTitle != null) extras.putString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE, groupTitle)
+        val metadata = MediaMetadata.Builder()
+            .setTitle(title)
+            .setDisplayTitle(title)
+            .setSubtitle(subtitle)
+            .setArtist(artist)
+            .setAlbumTitle(albumTitle)
+            .setArtworkUri(coverUri(artworkItemId))
+            .setDurationMs((durationSeconds * 1000).toLong().takeIf { it > 0 })
+            .setIsBrowsable(false)
+            .setIsPlayable(true)
+            .setMediaType(mediaType)
+            .setExtras(extras)
+            .build()
+        return MediaItem.Builder().setMediaId(id.asString()).setMediaMetadata(metadata).build()
+    }
+
+    private companion object {
+        val DATE_FORMAT: DateFormat = DateFormat.getDateInstance(DateFormat.MEDIUM)
+    }
+}

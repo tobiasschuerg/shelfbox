@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="browse_continue">Continue</string>
+    <string name="browse_new_episodes">New episodes</string>
+    <string name="browse_libraries">Libraries</string>
+    <string name="browse_downloads">Downloads</string>
+    <string name="browse_shows">Shows</string>
+    <string name="browse_series">Series</string>
+    <string name="browse_authors">Authors</string>
+    <string name="browse_collections">Collections</string>
+    <string name="browse_titles">All titles</string>
+    <string name="browse_recently_added">Recently added</string>
+    <string name="browse_books_count">%d books</string>
+    <string name="browse_group">%1$s – %2$s</string>
+    <string name="command_speed">Playback speed</string>
+    <string name="command_sleep">Sleep timer</string>
+    <string name="command_sleep_off">Sleep timer off</string>
+    <string name="command_previous_chapter">Previous chapter</string>
+    <string name="command_next_chapter">Next chapter</string>
+    <string name="error_not_logged_in">Log in on your phone first</string>
+    <string name="error_offline">The server can\'t be reached and this title isn\'t downloaded</string>
+    <string name="error_open_app">Open app</string>
+    <string name="download_channel">Downloads</string>
+    <string name="download_progress">Downloading</string>
+    <string name="time_left">%s left</string>
+</resources>
