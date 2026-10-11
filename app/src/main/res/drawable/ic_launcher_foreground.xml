@@ -1,0 +1,18 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:translateX="30"
+        android:translateY="30">
+        <!-- headphones -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M24,2C12.4,2 3,11.4 3,23v13c0,2.2 1.8,4 4,4h5V25H7v-2c0,-9.4 7.6,-17 17,-17s17,7.6 17,17v2h-5v15h5c2.2,0 4,-1.8 4,-4V23C45,11.4 35.6,2 24,2z" />
+        <!-- book spines -->
+        <path
+            android:fillColor="#F5B841"
+            android:pathData="M17,22h4v22h-4zM22,19h4v25h-4zM27,24h4v20h-4z" />
+    </group>
+</vector>

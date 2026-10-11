@@ -1,6 +1,8 @@
 package com.tobiasschuerg.shelfdrive.api
 
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.Callback
@@ -42,7 +44,7 @@ class AbsApi(
         get() = auth.serverUrl ?: throw IllegalStateException("No server configured")
 
     suspend fun status(server: HttpUrl): ServerStatus =
-        decode(anonymousClient.newCall(Request.Builder().url(server.resolvePath("status")).build()).await())
+        anonymousClient.fetch(Request.Builder().url(server.resolvePath("status")).build()) { decode(it) }
 
     suspend fun login(server: HttpUrl, username: String, password: String): LoginResponse {
         val request = Request.Builder()
@@ -50,7 +52,7 @@ class AbsApi(
             .header("x-return-tokens", "true")
             .post(json.encodeToString(LoginRequest(username, password)).toRequestBody(JSON))
             .build()
-        return decode(anonymousClient.newCall(request).await())
+        return anonymousClient.fetch(request) { decode(it) }
     }
 
     suspend fun logout() {
@@ -59,7 +61,7 @@ class AbsApi(
             .apply { if (refresh != null) header("x-refresh-token", refresh) }
             .post(ByteArray(0).toRequestBody())
             .build()
-        client.newCall(request).await().close()
+        client.fetch(request) { }
     }
 
     suspend fun me(): User = get("api/me")
@@ -124,7 +126,15 @@ class AbsApi(
         val request = Request.Builder().url(serverUrl.resolvePath(path))
             .patch(json.encodeToString(update).toRequestBody(JSON))
             .build()
-        client.newCall(request).await().use { it.requireSuccess() }
+        client.fetch(request) { it.requireSuccess() }
+    }
+
+    suspend fun setFinished(itemId: String, episodeId: String?, finished: Boolean) {
+        val path = if (episodeId == null) "api/me/progress/$itemId" else "api/me/progress/$itemId/$episodeId"
+        val request = Request.Builder().url(serverUrl.resolvePath(path))
+            .patch("""{"isFinished":$finished}""".toRequestBody(JSON))
+            .build()
+        client.fetch(request) { it.requireSuccess() }
     }
 
     fun coverUrl(itemId: String, width: Int? = 400): HttpUrl = serverUrl.resolvePath("api/items/$itemId/cover").newBuilder()
@@ -139,22 +149,22 @@ class AbsApi(
         val url = serverUrl.resolvePath(path).newBuilder().apply {
             query.forEach { (key, value) -> if (value != null) addQueryParameter(key, value.toString()) }
         }.build()
-        return decode(client.newCall(Request.Builder().url(url).build()).await())
+        return client.fetch(Request.Builder().url(url).build()) { decode(it) }
     }
 
     private suspend inline fun <reified T> post(path: String, body: String): T {
         val request = Request.Builder().url(serverUrl.resolvePath(path)).post(body.toRequestBody(JSON)).build()
-        return decode(client.newCall(request).await())
+        return client.fetch(request) { decode(it) }
     }
 
     private suspend fun postUnit(path: String, body: String) {
         val request = Request.Builder().url(serverUrl.resolvePath(path)).post(body.toRequestBody(JSON)).build()
-        client.newCall(request).await().use { it.requireSuccess() }
+        client.fetch(request) { it.requireSuccess() }
     }
 
-    private inline fun <reified T> decode(response: Response): T = response.use {
-        it.requireSuccess()
-        json.decodeFromString<T>(it.body.string())
+    private inline fun <reified T> decode(response: Response): T {
+        response.requireSuccess()
+        return json.decodeFromString<T>(response.body.string())
     }
 
     companion object {
@@ -191,6 +201,11 @@ internal fun Response.requireSuccess() {
         val text = runCatching { body.string() }.getOrDefault("").take(200)
         throw AbsHttpException(code, text.ifBlank { message })
     }
+}
+
+/** Runs the call and reads the response off the main thread. */
+internal suspend fun <T> OkHttpClient.fetch(request: Request, read: (Response) -> T): T = withContext(Dispatchers.IO) {
+    newCall(request).await().use(read)
 }
 
 internal suspend fun Call.await(): Response = suspendCancellableCoroutine { cont ->

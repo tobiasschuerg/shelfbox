@@ -1,0 +1,154 @@
+package com.tobiasschuerg.shelfdrive.ui
+
+import android.content.ComponentName
+import android.content.Context
+import android.os.Bundle
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaBrowser
+import androidx.media3.session.SessionToken
+import com.tobiasschuerg.shelfdrive.playback.ListeningSessions
+import com.tobiasschuerg.shelfdrive.playback.OpenSession
+import com.tobiasschuerg.shelfdrive.playback.PlaybackGraph
+import com.tobiasschuerg.shelfdrive.playback.PlaybackService
+import com.tobiasschuerg.shelfdrive.playback.PlayerCommands
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+/**
+ * Connects the phone UI to [PlaybackService], the same way Android Auto does, and mirrors the player state
+ * into Compose state.
+ */
+@Stable
+class MediaConnection(private val context: Context, private val scope: CoroutineScope) {
+
+    var browser: MediaBrowser? by mutableStateOf(null)
+        private set
+
+    var hasItem by mutableStateOf(false)
+        private set
+    var mediaId by mutableStateOf<String?>(null)
+        private set
+    var metadata by mutableStateOf(MediaMetadata.EMPTY)
+        private set
+    var isPlaying by mutableStateOf(false)
+        private set
+    var isBuffering by mutableStateOf(false)
+        private set
+    var positionMs by mutableLongStateOf(0L)
+        private set
+    var durationMs by mutableLongStateOf(0L)
+        private set
+    var speed by mutableFloatStateOf(1f)
+        private set
+    var sleepEndsAt by mutableStateOf<Long?>(null)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+
+    private val sessions: ListeningSessions get() = PlaybackGraph.get(context).sessions
+
+    /** The open session of the current title, with chapters. */
+    val currentSession: OpenSession? get() = sessions[mediaId]
+
+    private var ticker: Job? = null
+
+    private val listener = object : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) = update(player)
+    }
+
+    suspend fun connect() {
+        if (browser != null) return
+        val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
+        val connected = MediaBrowser.Builder(context, token)
+            .setListener(object : MediaBrowser.Listener {
+                override fun onExtrasChanged(controller: androidx.media3.session.MediaController, extras: Bundle) {
+                    sleepEndsAt = extras.getLong(PlayerCommands.EXTRA_SLEEP_ENDS_AT, 0).takeIf { it > 0 }
+                }
+
+                override fun onError(controller: androidx.media3.session.MediaController, sessionError: androidx.media3.session.SessionError) {
+                    error = sessionError.message
+                }
+            })
+            .buildAsync()
+            .await()
+        connected.addListener(listener)
+        browser = connected
+        update(connected)
+        sleepEndsAt = connected.sessionExtras.getLong(PlayerCommands.EXTRA_SLEEP_ENDS_AT, 0).takeIf { it > 0 }
+        ticker = scope.launch {
+            while (isActive) {
+                positionMs = connected.currentPosition
+                delay(500)
+            }
+        }
+    }
+
+    fun release() {
+        ticker?.cancel()
+        browser?.removeListener(listener)
+        browser?.release()
+        browser = null
+    }
+
+    suspend fun children(parentId: String): List<MediaItem> {
+        val browser = browser ?: return emptyList()
+        val result = browser.getChildren(parentId, 0, Int.MAX_VALUE, null).await()
+        if (result.resultCode < 0) throw IllegalStateException(result.sessionError?.message ?: "Error ${result.resultCode}")
+        return result.value.orEmpty()
+    }
+
+    fun play(mediaId: String) {
+        val browser = browser ?: return
+        error = null
+        if (mediaId == this.mediaId) {
+            browser.play()
+            return
+        }
+        browser.setMediaItem(MediaItem.Builder().setMediaId(mediaId).build())
+        browser.prepare()
+        browser.play()
+    }
+
+    fun togglePlay() {
+        val browser = browser ?: return
+        if (browser.isPlaying) browser.pause() else browser.play()
+    }
+
+    fun seekTo(positionMs: Long) {
+        browser?.seekTo(positionMs)
+        this.positionMs = positionMs
+    }
+
+    fun skipBack() = browser?.seekBack()
+    fun skipForward() = browser?.seekForward()
+    fun previousChapter() = browser?.seekToPrevious()
+    fun nextChapter() = browser?.seekToNext()
+
+    fun setSleepTimer(minutes: Int) {
+        browser?.sendCustomCommand(PlayerCommands.SET_SLEEP, Bundle().apply { putInt(PlayerCommands.ARG_MINUTES, minutes) })
+    }
+
+    private fun update(player: Player) {
+        hasItem = player.currentMediaItem != null
+        mediaId = player.currentMediaItem?.mediaId
+        metadata = player.mediaMetadata
+        isPlaying = player.isPlaying
+        isBuffering = player.playbackState == Player.STATE_BUFFERING
+        positionMs = player.currentPosition
+        durationMs = player.duration.takeIf { it > 0 } ?: metadata.durationMs ?: 0
+        speed = player.playbackParameters.speed
+        player.playerError?.let { error = it.message }
+    }
+}

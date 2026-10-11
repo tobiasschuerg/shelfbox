@@ -187,11 +187,14 @@ class Repository(
     }
 
     suspend fun markFinished(itemId: String, episodeId: String?, finished: Boolean) {
-        val progress = progressOf(itemId, episodeId)
-        val duration = progress?.duration ?: 0.0
+        val duration = progressOf(itemId, episodeId)?.duration ?: 0.0
         val currentTime = if (finished) duration else 0.0
-        queueProgress(itemId, episodeId, currentTime, duration, finished)
-        flushPendingProgress()
+        try {
+            api.setFinished(itemId, episodeId, finished)
+            updateLocalProgress(itemId, episodeId, currentTime, duration, finished)
+        } catch (_: IOException) {
+            queueProgress(itemId, episodeId, currentTime, duration, finished)
+        }
     }
 
     suspend fun expireCache() = db.cache().expireAll()
