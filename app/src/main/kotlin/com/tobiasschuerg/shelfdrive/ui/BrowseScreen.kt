@@ -31,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Tab
@@ -58,6 +59,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.session.MediaConstants
 import coil3.compose.AsyncImage
 import com.tobiasschuerg.shelfdrive.R
+import com.tobiasschuerg.shelfdrive.data.ProgressKey
 import com.tobiasschuerg.shelfdrive.data.dataGraph
 import com.tobiasschuerg.shelfdrive.playback.AutoDownloadWorker
 import com.tobiasschuerg.shelfdrive.playback.DownloadState
@@ -173,6 +175,9 @@ private fun MediaList(
         }
 
         else -> LazyColumn(Modifier.fillMaxSize()) {
+            if (parentId == MediaId.Downloads.asString()) {
+                item(key = "header") { DownloadsHeader(onChanged = { reload++ }) }
+            }
             items(list, key = { it.mediaId }) { item ->
                 MediaRow(
                     item = item,
@@ -277,6 +282,37 @@ private fun ItemMenu(id: MediaId.Playable, finished: Boolean, onChanged: () -> U
             )
         }
     }
+}
+
+@Composable
+private fun DownloadsHeader(onChanged: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val graph = PlaybackGraph.get(context)
+    val states by graph.downloads.states.collectAsState()
+    val progress by context.dataGraph.repository.progress.collectAsState()
+    val bytes = remember(states) { graph.downloadedBytes }
+    val played = states.keys.filter { progress[ProgressKey(it.itemId, it.episodeId)]?.isFinished == true }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            stringResource(R.string.downloads_storage, formatMegabytes((bytes / 1_000_000).toInt())),
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        OutlinedButton(
+            enabled = played.isNotEmpty(),
+            onClick = {
+                scope.launch {
+                    played.forEach { graph.downloads.remove(it) }
+                    onChanged()
+                }
+            },
+        ) { Text(stringResource(R.string.downloads_delete_played, played.size)) }
+    }
+    HorizontalDivider()
 }
 
 @Composable

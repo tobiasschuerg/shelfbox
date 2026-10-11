@@ -33,6 +33,9 @@ class PlaybackGraph private constructor(context: Context) {
     /** Holds downloaded audio. Never evicts, titles are removed explicitly. */
     private val audioCache = SimpleCache(File(appContext.filesDir, "audio"), NoOpCacheEvictor(), databaseProvider)
 
+    /** Space used by downloaded audio. */
+    val downloadedBytes: Long get() = audioCache.cacheSpace
+
     private val httpDataSource = OkHttpDataSource.Factory(data.api.client)
         .setUserAgent("ShelfDrive")
 
