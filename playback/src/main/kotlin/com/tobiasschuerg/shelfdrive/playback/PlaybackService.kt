@@ -3,6 +3,7 @@ package com.tobiasschuerg.shelfdrive.playback
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -26,6 +27,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -90,6 +92,17 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             settings.playback.map { it.speed }.distinctUntilChanged().drop(1).collect { exoPlayer.setPlaybackSpeed(it) }
         }
+        // The bookmark button only makes sense for books
+        player.addListener(object : Player.Listener {
+            private var mediaId: String? = null
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // Chapter title updates replace the item too, only react to another title
+                if (mediaItem?.mediaId == mediaId) return
+                mediaId = mediaItem?.mediaId
+                session.setMediaButtonPreferences(mediaButtons())
+            }
+        })
         // Stop and forget everything on logout
         scope.launch {
             graph.data.accounts.account.map { it?.userId }.distinctUntilChanged().drop(1).collect { userId ->
@@ -113,6 +126,29 @@ class PlaybackService : MediaLibraryService() {
                 player.play()
             } catch (e: IOException) {
                 Log.w(TAG, "Playing the next episode failed", e)
+            }
+        }
+    }
+
+    /** Elapsed realtime of the last bookmark, the car button shows it as set for a moment. */
+    private var bookmarkedAt = 0L
+
+    private fun addBookmark() {
+        val open = graph.sessions[player.currentMediaItem?.mediaId] ?: return
+        if (open.id !is MediaId.Book) return
+        val positionMs = player.currentPosition
+        val chapter = open.chapters.getOrNull(open.chapterAt(positionMs))?.title?.takeIf { it.isNotBlank() }
+        val title = chapter ?: open.session.displayTitle ?: getString(R.string.command_bookmark)
+        scope.launch {
+            try {
+                graph.data.repository.addBookmark(open.id.itemId, (positionMs / 1000).toDouble(), title)
+                bookmarkedAt = SystemClock.elapsedRealtime()
+                session.setMediaButtonPreferences(mediaButtons())
+                delay(BOOKMARK_FEEDBACK_MS)
+                session.setMediaButtonPreferences(mediaButtons())
+            } catch (e: IOException) {
+                Log.w(TAG, "Adding a bookmark failed", e)
+                session.sendError(SessionError(SessionError.ERROR_IO, getString(R.string.error_bookmark)))
             }
         }
     }
@@ -142,6 +178,7 @@ class PlaybackService : MediaLibraryService() {
     private fun mediaButtons(): List<CommandButton> {
         val playback = settings.playback.value
         val sleeping = sleepTimer.endsAt.value != null
+        // Android Auto shows three of the overflow buttons, the others go into a menu: chapters and speed first
         return listOf(
             CommandButton.Builder(skipBackIcon(playback.skipBackSeconds))
                 .setPlayerCommand(Player.COMMAND_SEEK_BACK)
@@ -152,6 +189,16 @@ class PlaybackService : MediaLibraryService() {
                 .setPlayerCommand(Player.COMMAND_SEEK_FORWARD)
                 .setDisplayName("+${playback.skipForwardSeconds}s")
                 .setSlots(CommandButton.SLOT_FORWARD)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .setDisplayName(getString(R.string.command_previous_chapter))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+            CommandButton.Builder(CommandButton.ICON_NEXT)
+                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
+                .setDisplayName(getString(R.string.command_next_chapter))
+                .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
             CommandButton.Builder(speedIcon(playback.speed))
                 .setSessionCommand(PlayerCommands.CYCLE_SPEED)
@@ -164,17 +211,17 @@ class PlaybackService : MediaLibraryService() {
                 .setDisplayName(sleepLabel())
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
-            CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-                .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
-                .setDisplayName(getString(R.string.command_previous_chapter))
-                .setSlots(CommandButton.SLOT_OVERFLOW)
-                .build(),
-            CommandButton.Builder(CommandButton.ICON_NEXT)
-                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
-                .setDisplayName(getString(R.string.command_next_chapter))
-                .setSlots(CommandButton.SLOT_OVERFLOW)
-                .build(),
-        )
+        ) + listOfNotNull(bookmarkButton())
+    }
+
+    private fun bookmarkButton(): CommandButton? {
+        if (MediaId.parse(player.currentMediaItem?.mediaId.orEmpty()) !is MediaId.Book) return null
+        val justSet = SystemClock.elapsedRealtime() - bookmarkedAt < BOOKMARK_FEEDBACK_MS
+        return CommandButton.Builder(if (justSet) CommandButton.ICON_BOOKMARK_FILLED else CommandButton.ICON_BOOKMARK_UNFILLED)
+            .setSessionCommand(PlayerCommands.ADD_BOOKMARK)
+            .setDisplayName(getString(R.string.command_bookmark))
+            .setSlots(CommandButton.SLOT_OVERFLOW)
+            .build()
     }
 
     private fun sleepLabel(): String {
@@ -196,6 +243,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(PlayerCommands.CYCLE_SPEED)
                 .add(PlayerCommands.CYCLE_SLEEP)
                 .add(PlayerCommands.SET_SLEEP)
+                .add(PlayerCommands.ADD_BOOKMARK)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
@@ -323,6 +371,8 @@ class PlaybackService : MediaLibraryService() {
                     sleepTimer.cycle((listOf(preferred) + PlayerCommands.SLEEP_PRESETS_MINUTES.filter { it > preferred }).distinct())
                 }
 
+                PlayerCommands.ADD_BOOKMARK.customAction -> addBookmark()
+
                 PlayerCommands.SET_SLEEP.customAction -> {
                     val minutes = args.getInt(PlayerCommands.ARG_MINUTES, 0)
                     if (minutes > 0) sleepTimer.start(minutes) else sleepTimer.cancel()
@@ -366,6 +416,7 @@ class PlaybackService : MediaLibraryService() {
     private companion object {
         const val TAG = "PlaybackService"
         const val SEARCH_SUPPORTED = "android.media.browse.SEARCH_SUPPORTED"
+        const val BOOKMARK_FEEDBACK_MS = 3_000L
 
         fun <T> List<T>.page(page: Int, pageSize: Int): ImmutableList<T> {
             if (pageSize <= 0 || pageSize == Int.MAX_VALUE) return ImmutableList.copyOf(this)

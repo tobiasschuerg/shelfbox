@@ -35,6 +35,16 @@ data class User(
     val accessToken: String? = null,
     val refreshToken: String? = null,
     val mediaProgress: List<MediaProgress> = emptyList(),
+    val bookmarks: List<Bookmark> = emptyList(),
+)
+
+@Serializable
+data class Bookmark(
+    val libraryItemId: String,
+    /** Seconds. */
+    val time: Double,
+    val title: String = "",
+    val createdAt: Long = 0,
 )
 
 @Serializable
@@ -256,6 +266,9 @@ data class PlaybackSession(
     val chapters: List<Chapter> = emptyList(),
     val audioTracks: List<AudioTrack> = emptyList(),
 )
+
+@Serializable
+data class BookmarkRequest(val time: Double, val title: String)
 
 @Serializable
 data class SyncRequest(

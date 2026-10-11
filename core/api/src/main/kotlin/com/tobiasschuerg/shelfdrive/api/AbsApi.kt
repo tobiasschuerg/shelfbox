@@ -137,6 +137,14 @@ class AbsApi(
         client.fetch(request) { it.requireSuccess() }
     }
 
+    suspend fun addBookmark(itemId: String, time: Double, title: String): Bookmark =
+        post("api/me/item/$itemId/bookmark", json.encodeToString(BookmarkRequest(time, title)))
+
+    suspend fun deleteBookmark(itemId: String, time: Double) {
+        val request = Request.Builder().url(serverUrl.resolvePath("api/me/item/$itemId/bookmark/${formatSeconds(time)}")).delete().build()
+        client.fetch(request) { it.requireSuccess() }
+    }
+
     fun coverUrl(itemId: String, width: Int? = 400): HttpUrl = serverUrl.resolvePath("api/items/$itemId/cover").newBuilder()
         .apply { if (width != null) addQueryParameter("width", width.toString()) }
         .addQueryParameter("format", "jpeg")
@@ -180,6 +188,9 @@ class AbsApi(
             val withScheme = if ("://" in trimmed) trimmed else "http://$trimmed"
             return "$withScheme/".toHttpUrlOrNull()
         }
+
+        /** Whole seconds without a trailing ".0", the server matches bookmarks by this value. */
+        internal fun formatSeconds(time: Double): String = if (time % 1.0 == 0.0) time.toLong().toString() else time.toString()
 
         fun seriesFilter(seriesId: String) = "series.${base64(seriesId)}"
 

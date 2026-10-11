@@ -2,6 +2,7 @@ package com.tobiasschuerg.shelfdrive.data
 
 import com.tobiasschuerg.shelfdrive.api.AbsApi
 import com.tobiasschuerg.shelfdrive.api.Author
+import com.tobiasschuerg.shelfdrive.api.Bookmark
 import com.tobiasschuerg.shelfdrive.api.Collection
 import com.tobiasschuerg.shelfdrive.api.Library
 import com.tobiasschuerg.shelfdrive.api.LibraryItem
@@ -55,6 +56,11 @@ class Repository(
 
     /** Progress of every item the user has started, kept up to date while playing. */
     val progress: StateFlow<Map<ProgressKey, MediaProgress>> = _progress.asStateFlow()
+
+    private val _bookmarks = MutableStateFlow<List<Bookmark>>(emptyList())
+
+    /** Bookmarks of all books, refreshed together with the progress. */
+    val bookmarks: StateFlow<List<Bookmark>> = _bookmarks.asStateFlow()
 
     suspend fun libraries(maxAge: Duration = 1.hours): List<Library> = cached("libraries", maxAge) { api.libraries() }
 
@@ -125,7 +131,9 @@ class Repository(
     suspend fun search(libraryId: String, query: String): SearchResponse = api.search(libraryId, query)
 
     suspend fun refreshProgress(maxAge: Duration = 30.seconds) {
-        val list = runCatching { cached("progress", maxAge) { api.me().mediaProgress } }.getOrNull() ?: return
+        val me = runCatching { cached("me", maxAge) { api.me().copy(token = null, accessToken = null, refreshToken = null) } }.getOrNull() ?: return
+        _bookmarks.value = me.bookmarks
+        val list = me.mediaProgress
         val pending = db.pendingProgress().all()
         _progress.value = buildMap {
             list.forEach { put(ProgressKey(it.libraryItemId, it.episodeId), it) }
@@ -200,12 +208,23 @@ class Repository(
         }
     }
 
+    suspend fun addBookmark(itemId: String, time: Double, title: String) {
+        val bookmark = api.addBookmark(itemId, time, title)
+        _bookmarks.update { list -> list.filterNot { it.libraryItemId == itemId && it.time == bookmark.time } + bookmark }
+    }
+
+    suspend fun deleteBookmark(bookmark: Bookmark) {
+        api.deleteBookmark(bookmark.libraryItemId, bookmark.time)
+        _bookmarks.update { list -> list - bookmark }
+    }
+
     suspend fun expireCache() = db.cache().expireAll()
 
     suspend fun clear() {
         db.cache().clear()
         db.pendingProgress().clear()
         _progress.value = emptyMap()
+        _bookmarks.value = emptyList()
     }
 
     private suspend inline fun <reified T> cached(key: String, maxAge: Duration, crossinline fetch: suspend () -> T): T {

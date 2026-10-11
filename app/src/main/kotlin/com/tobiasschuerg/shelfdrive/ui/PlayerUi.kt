@@ -20,6 +20,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -49,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,8 +65,10 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.tobiasschuerg.shelfdrive.R
 import com.tobiasschuerg.shelfdrive.data.dataGraph
+import com.tobiasschuerg.shelfdrive.playback.MediaId
 import com.tobiasschuerg.shelfdrive.playback.PlayerCommands
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun MiniPlayer(connection: MediaConnection, onExpand: () -> Unit) {
@@ -185,11 +190,14 @@ fun NowPlayingScreen(connection: MediaConnection, onClose: () -> Unit) {
                 }
                 IconButton(onClick = { connection.nextChapter() }) { Icon(Icons.Default.SkipNext, stringResource(R.string.next_chapter)) }
             }
+            val book = session?.id as? MediaId.Book
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 SpeedChip(connection)
                 SleepChip(connection)
+                if (book != null) AddBookmarkChip(connection, book, chapters.getOrNull(chapterIndex)?.title)
             }
             connection.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (book != null) Bookmarks(book, onSeek = connection::seekTo)
             Spacer(Modifier.height(24.dp))
         }
     }
@@ -270,6 +278,52 @@ private fun SleepChip(connection: MediaConnection) {
                 open = false
                 connection.setSleepTimer(minutes)
             })
+        }
+    }
+}
+
+@Composable
+private fun AddBookmarkChip(connection: MediaConnection, book: MediaId.Book, chapterTitle: String?) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    AssistChip(
+        onClick = {
+            val seconds = (connection.positionMs / 1000).toDouble()
+            val title = chapterTitle?.takeIf { it.isNotBlank() } ?: formatTime(connection.positionMs)
+            scope.launch { runCatching { context.dataGraph.repository.addBookmark(book.itemId, seconds, title) } }
+        },
+        label = { Text(stringResource(R.string.add_bookmark)) },
+        leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) },
+    )
+}
+
+@Composable
+private fun Bookmarks(book: MediaId.Book, onSeek: (Long) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val repository = context.dataGraph.repository
+    val all by repository.bookmarks.collectAsState()
+    LaunchedEffect(book) { repository.refreshProgress() }
+    val bookmarks = all.filter { it.libraryItemId == book.itemId }.sortedBy { it.time }
+    if (bookmarks.isEmpty()) return
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            stringResource(R.string.bookmarks),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+        bookmarks.forEach { bookmark ->
+            Row(
+                Modifier.fillMaxWidth().clickable { onSeek((bookmark.time * 1000).toLong()) }.padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(formatTime((bookmark.time * 1000).toLong()), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(min = 72.dp))
+                Text(bookmark.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton(onClick = { scope.launch { runCatching { repository.deleteBookmark(bookmark) } } }) {
+                    Icon(Icons.Default.Close, stringResource(R.string.delete_bookmark))
+                }
+            }
         }
     }
 }

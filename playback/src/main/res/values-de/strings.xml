@@ -15,6 +15,8 @@
     <string name="command_speed">Wiedergabegeschwindigkeit</string>
     <string name="command_sleep">Schlaftimer</string>
     <string name="command_sleep_off">Schlaftimer aus</string>
+    <string name="command_bookmark">Lesezeichen</string>
+    <string name="error_bookmark">Lesezeichen konnte nicht gespeichert werden</string>
     <string name="command_previous_chapter">Vorheriges Kapitel</string>
     <string name="command_next_chapter">Nächstes Kapitel</string>
     <string name="error_not_logged_in">Bitte zuerst am Handy anmelden</string>

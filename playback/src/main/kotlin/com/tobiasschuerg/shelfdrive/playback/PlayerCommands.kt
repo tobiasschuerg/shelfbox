@@ -14,6 +14,9 @@ object PlayerCommands {
     /** Starts the sleep timer with [ARG_MINUTES], 0 turns it off. */
     val SET_SLEEP = SessionCommand("shelfdrive.SET_SLEEP", Bundle.EMPTY)
 
+    /** Bookmarks the current position of a book. */
+    val ADD_BOOKMARK = SessionCommand("shelfdrive.ADD_BOOKMARK", Bundle.EMPTY)
+
     const val ARG_MINUTES = "minutes"
 
     /** Session extra with the [android.os.SystemClock.elapsedRealtime] the sleep timer ends at, absent when off. */
