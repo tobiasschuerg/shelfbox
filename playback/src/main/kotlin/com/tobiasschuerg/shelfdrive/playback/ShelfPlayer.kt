@@ -12,7 +12,8 @@ import com.tobiasschuerg.shelfdrive.data.Settings
 
 /**
  * Adds audiobook behaviour on top of ExoPlayer:
- * - next / previous (steering wheel buttons) jump between chapters, or skip when there are no chapters
+ * - next / previous (steering wheel buttons) skip back and forward like the skip buttons
+ * - [nextChapter] / [previousChapter] jump between chapters
  * - skip intervals follow the settings
  * - smart rewind after a longer pause
  */
@@ -24,6 +25,13 @@ class ShelfPlayer(
 ) : ForwardingSimpleBasePlayer(player) {
 
     private var pausedAt = 0L
+
+    /**
+     * Set while the next title loads after one ended. Play requests then wait for it, instead of restarting the
+     * ended title like media3 does.
+     */
+    @Volatile
+    var advancing = false
 
     override fun getState(): State {
         val state = super.getState()
@@ -51,7 +59,7 @@ class ShelfPlayer(
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         if (playWhenReady && !player.playWhenReady) {
             smartRewind()
-            if (player.playbackState == STATE_ENDED) player.seekTo(0)
+            if (player.playbackState == STATE_ENDED && !advancing) player.seekTo(0)
         } else if (!playWhenReady && player.playWhenReady) {
             pausedAt = SystemClock.elapsedRealtime()
         }
@@ -59,28 +67,34 @@ class ShelfPlayer(
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
+        if (advancing && player.playbackState == STATE_ENDED && seekCommand == COMMAND_SEEK_TO_DEFAULT_POSITION) {
+            return Futures.immediateVoidFuture()
+        }
         val position = player.currentPosition
         val playback = settings.playback.value
         when (seekCommand) {
             COMMAND_SEEK_BACK -> seekWithinItem(position - playback.skipBackSeconds * 1000L)
             COMMAND_SEEK_FORWARD -> seekWithinItem(position + playback.skipForwardSeconds * 1000L)
-            COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> {
-                val next = nextChapterStart(position)
-                when {
-                    next != null -> player.seekTo(next)
-                    player.hasNextMediaItem() -> player.seekToNextMediaItem()
-                    else -> seekWithinItem(position + playback.skipForwardSeconds * 1000L)
-                }
-            }
-
-            COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
-                val previous = previousChapterStart(position)
-                if (previous != null) player.seekTo(previous) else seekWithinItem(position - playback.skipBackSeconds * 1000L)
-            }
-
+            // Steering wheel buttons, a short skip is what's wanted while driving, chapters have their own buttons
+            COMMAND_SEEK_TO_NEXT, COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> seekWithinItem(position + playback.skipForwardSeconds * 1000L)
+            COMMAND_SEEK_TO_PREVIOUS, COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> seekWithinItem(position - playback.skipBackSeconds * 1000L)
             else -> return super.handleSeek(mediaItemIndex, positionMs, seekCommand)
         }
         return Futures.immediateVoidFuture()
+    }
+
+    /** Jumps to the next chapter, or skips forward when there is none. */
+    fun nextChapter() {
+        val position = player.currentPosition
+        val next = nextChapterStart(position)
+        if (next != null) player.seekTo(next) else seekWithinItem(position + settings.playback.value.skipForwardSeconds * 1000L)
+    }
+
+    /** Restarts the chapter or jumps to the previous one, or skips back without chapters. */
+    fun previousChapter() {
+        val position = player.currentPosition
+        val previous = previousChapterStart(position)
+        if (previous != null) player.seekTo(previous) else seekWithinItem(position - settings.playback.value.skipBackSeconds * 1000L)
     }
 
     private fun seekWithinItem(positionMs: Long) {

@@ -25,9 +25,11 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -109,6 +111,7 @@ class PlaybackService : MediaLibraryService() {
                 // Chapter title updates replace the item too, only react to another title
                 if (mediaItem?.mediaId == mediaId) return
                 mediaId = mediaItem?.mediaId
+                prefetchNextEpisode(MediaId.parse(mediaId.orEmpty()) as? MediaId.Episode)
                 session.setMediaButtonPreferences(mediaButtons())
                 refreshCarLists()
             }
@@ -160,16 +163,31 @@ class PlaybackService : MediaLibraryService() {
         subscriptions.forEach { session.notifyChildrenChanged(it, Int.MAX_VALUE, null) }
     }
 
+    /** The episode to continue with once the playing one ends, looked up early as the network may be gone by then. */
+    private var nextEpisode: Pair<MediaId.Episode, Deferred<MediaId.Episode?>>? = null
+
+    private fun prefetchNextEpisode(playing: MediaId.Episode?) {
+        nextEpisode = playing?.let { id ->
+            id to scope.async(Dispatchers.Default) { runCatching { tree.nextEpisode(id) }.getOrNull() }
+        }
+    }
+
     private fun playNextEpisode(finished: MediaId.Episode) {
+        val prefetched = nextEpisode?.takeIf { it.first == finished }?.second
+        player.advancing = true
         scope.launch {
-            val next = runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(finished) } }.getOrNull() ?: return@launch
             try {
+                val next = prefetched?.await()
+                    ?: runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(finished) } }.getOrNull()
+                    ?: return@launch
                 val open = graph.sessions.open(next)
                 player.setMediaItem(graph.sessions.mediaItem(open), open.startPositionMs)
                 player.prepare()
                 player.play()
             } catch (e: IOException) {
                 Log.w(TAG, "Playing the next episode failed", e)
+            } finally {
+                player.advancing = false
             }
         }
     }
@@ -235,12 +253,12 @@ class PlaybackService : MediaLibraryService() {
                 .setSlots(CommandButton.SLOT_FORWARD)
                 .build(),
             CommandButton.Builder(CommandButton.ICON_PREVIOUS)
-                .setPlayerCommand(Player.COMMAND_SEEK_TO_PREVIOUS)
+                .setSessionCommand(PlayerCommands.PREVIOUS_CHAPTER)
                 .setDisplayName(getString(R.string.command_previous_chapter))
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
             CommandButton.Builder(CommandButton.ICON_NEXT)
-                .setPlayerCommand(Player.COMMAND_SEEK_TO_NEXT)
+                .setSessionCommand(PlayerCommands.NEXT_CHAPTER)
                 .setDisplayName(getString(R.string.command_next_chapter))
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
@@ -288,6 +306,8 @@ class PlaybackService : MediaLibraryService() {
                 .add(PlayerCommands.CYCLE_SLEEP)
                 .add(PlayerCommands.SET_SLEEP)
                 .add(PlayerCommands.ADD_BOOKMARK)
+                .add(PlayerCommands.NEXT_CHAPTER)
+                .add(PlayerCommands.PREVIOUS_CHAPTER)
                 .build()
             return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                 .setAvailableSessionCommands(commands)
@@ -441,6 +461,8 @@ class PlaybackService : MediaLibraryService() {
                 }
 
                 PlayerCommands.ADD_BOOKMARK.customAction -> addBookmark()
+                PlayerCommands.NEXT_CHAPTER.customAction -> player.nextChapter()
+                PlayerCommands.PREVIOUS_CHAPTER.customAction -> player.previousChapter()
 
                 PlayerCommands.SET_SLEEP.customAction -> {
                     val minutes = args.getInt(PlayerCommands.ARG_MINUTES, 0)

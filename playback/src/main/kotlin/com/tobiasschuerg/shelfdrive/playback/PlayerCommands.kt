@@ -17,6 +17,12 @@ object PlayerCommands {
     /** Bookmarks the current position of a book. */
     val ADD_BOOKMARK = SessionCommand("shelfdrive.ADD_BOOKMARK", Bundle.EMPTY)
 
+    /** Jumps to the next chapter, next / previous of the player skip seconds since steering wheel buttons send those. */
+    val NEXT_CHAPTER = SessionCommand("shelfdrive.NEXT_CHAPTER", Bundle.EMPTY)
+
+    /** Restarts the chapter or jumps to the previous one. */
+    val PREVIOUS_CHAPTER = SessionCommand("shelfdrive.PREVIOUS_CHAPTER", Bundle.EMPTY)
+
     const val ARG_MINUTES = "minutes"
 
     /** Session extra with the [android.os.SystemClock.elapsedRealtime] the sleep timer ends at, absent when off. */

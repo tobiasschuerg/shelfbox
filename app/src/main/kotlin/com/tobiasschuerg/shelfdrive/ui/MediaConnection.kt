@@ -138,8 +138,8 @@ class MediaConnection(private val context: Context, private val scope: Coroutine
 
     fun skipBack() = browser?.seekBack()
     fun skipForward() = browser?.seekForward()
-    fun previousChapter() = browser?.seekToPrevious()
-    fun nextChapter() = browser?.seekToNext()
+    fun previousChapter() = browser?.sendCustomCommand(PlayerCommands.PREVIOUS_CHAPTER, Bundle.EMPTY)
+    fun nextChapter() = browser?.sendCustomCommand(PlayerCommands.NEXT_CHAPTER, Bundle.EMPTY)
 
     fun setSleepTimer(minutes: Int) {
         browser?.sendCustomCommand(PlayerCommands.SET_SLEEP, Bundle().apply { putInt(PlayerCommands.ARG_MINUTES, minutes) })
