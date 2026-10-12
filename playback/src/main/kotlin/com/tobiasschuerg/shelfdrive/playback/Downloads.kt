@@ -3,6 +3,7 @@ package com.tobiasschuerg.shelfdrive.playback
 import android.app.Notification
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
@@ -17,12 +18,14 @@ import com.tobiasschuerg.shelfdrive.data.DataGraph
 import com.tobiasschuerg.shelfdrive.data.db.DownloadEntity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -70,7 +73,7 @@ class Downloads(
         scope.launch {
             data.settings.playback.map { it.downloadOnWifiOnly }.distinctUntilChanged().collect { wifiOnly ->
                 val requirements = Requirements(if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
-                DownloadService.sendSetRequirements(context, ShelfDownloadService::class.java, requirements, false)
+                withContext(Dispatchers.Main) { manager.requirements = requirements }
             }
         }
     }
@@ -106,12 +109,16 @@ class Downloads(
         )
         // Fetch the cover now, it is needed offline
         runCatching { context.contentResolver.openFileDescriptor(CoverProvider.uri(context, id.itemId), "r")?.close() }
-        tracks.forEach { track ->
-            val request = DownloadRequest.Builder(trackDownloadId(id, track.index), Uri.parse(data.api.contentUrl(track.contentUrl).toString()))
-                .setMimeType(track.mimeType)
-                .setData(id.asString().toByteArray())
-                .build()
-            DownloadService.sendAddDownload(context, ShelfDownloadService::class.java, request, false)
+        // The manager belongs to the main thread
+        withContext(Dispatchers.Main) {
+            tracks.forEach { track ->
+                val request = DownloadRequest.Builder(trackDownloadId(id, track.index), Uri.parse(data.api.contentUrl(track.contentUrl).toString()))
+                    .setMimeType(track.mimeType)
+                    .setData(id.asString().toByteArray())
+                    .build()
+                manager.addDownload(request)
+            }
+            startService()
         }
         refresh()
     }
@@ -119,8 +126,8 @@ class Downloads(
     suspend fun remove(id: MediaId.Playable) {
         val entity = dao.get(id.itemId, id.episodeId.orEmpty())
         val session = entity?.let { data.api.json.decodeFromString<PlaybackSession>(it.sessionJson) }
-        session?.audioTracks?.forEach { track ->
-            DownloadService.sendRemoveDownload(context, ShelfDownloadService::class.java, trackDownloadId(id, track.index), false)
+        withContext(Dispatchers.Main) {
+            session?.audioTracks?.forEach { track -> manager.removeDownload(trackDownloadId(id, track.index)) }
         }
         dao.delete(id.itemId, id.episodeId.orEmpty())
         refresh()
@@ -168,6 +175,22 @@ class Downloads(
     }
 
     private fun trackDownloadId(id: MediaId.Playable, trackIndex: Int) = "${id.asString()}#$trackIndex"
+
+    /**
+     * The manager downloads on its own while the process lives, the service only keeps it alive with a notification.
+     * Android refuses to start it from the background, e.g. from [AutoDownloadWorker], the download still runs then.
+     */
+    private fun startService() {
+        try {
+            DownloadService.start(context, ShelfDownloadService::class.java)
+        } catch (e: IllegalStateException) {
+            Log.i(TAG, "Download service not started from the background", e)
+        }
+    }
+
+    private companion object {
+        const val TAG = "Downloads"
+    }
 
 
 }
