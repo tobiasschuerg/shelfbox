@@ -209,6 +209,13 @@ class BrowseTree(
         }
     }
 
+    /** The next newer episode in "New episodes" before [current], finished or not. */
+    suspend fun previousEpisode(current: MediaId.Episode): MediaId.Episode? {
+        val episodes = repo.newEpisodes(hideFinished = false)
+        val index = episodes.indexOfFirst { it.itemId == current.itemId && it.episode.id == current.episodeId }
+        return episodes.getOrNull(index - 1)?.takeIf { index > 0 }?.let { MediaId.Episode(it.itemId, it.episode.id) }
+    }
+
     /** The next older unfinished episode in "New episodes" after [finished], or the newest one. */
     suspend fun nextEpisode(finished: MediaId.Episode): MediaId.Episode? {
         // The server leaves finished episodes out of the recent ones, so find the position by date

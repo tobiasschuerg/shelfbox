@@ -172,24 +172,65 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    /** Episodes left with next or by autoplay, so previous goes back the same way. */
+    private val episodeHistory = ArrayDeque<MediaId.Episode>()
+
     private fun playNextEpisode(finished: MediaId.Episode) {
         val prefetched = nextEpisode?.takeIf { it.first == finished }?.second
+        playEpisode(finished, onStarted = { episodeHistory.addLast(finished) }) {
+            prefetched?.await() ?: runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(finished) } }.getOrNull()
+        }
+    }
+
+    private fun playPreviousEpisode(current: MediaId.Episode) {
+        val previous = episodeHistory.removeLastOrNull()
+        playEpisode(current) {
+            previous ?: runCatching { withContext(Dispatchers.Default) { tree.previousEpisode(current) } }.getOrNull()
+        }
+    }
+
+    private fun playEpisode(current: MediaId.Episode, onStarted: () -> Unit = {}, find: suspend () -> MediaId.Episode?) {
         player.advancing = true
         scope.launch {
             try {
-                val next = prefetched?.await()
-                    ?: runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(finished) } }.getOrNull()
-                    ?: return@launch
+                val next = find()
+                if (next == null) {
+                    Log.i(TAG, "No episode to continue with from $current")
+                    return@launch
+                }
+                Log.i(TAG, "Continuing with $next")
                 val open = graph.sessions.open(next)
                 player.setMediaItem(graph.sessions.mediaItem(open), open.startPositionMs)
                 player.prepare()
                 player.play()
+                onStarted()
             } catch (e: IOException) {
-                Log.w(TAG, "Playing the next episode failed", e)
+                Log.w(TAG, "Switching episodes from $current failed", e)
             } finally {
                 player.advancing = false
             }
         }
+    }
+
+    /** The next chapter, episodes without one continue with the next episode like a playlist would. */
+    private fun nextTrack() {
+        val id = MediaId.parse(player.currentMediaItem?.mediaId.orEmpty())
+        if (id is MediaId.Episode && !player.hasNextChapter()) playNextEpisode(id) else player.nextChapter()
+    }
+
+    /** The previous chapter, episodes without one restart like a CD player, or go back to the previous episode. */
+    private fun previousTrack() {
+        val id = MediaId.parse(player.currentMediaItem?.mediaId.orEmpty())
+        when {
+            id !is MediaId.Episode || player.hasPreviousChapter() -> player.previousChapter()
+            player.currentPosition > RESTART_EPISODE_MS -> player.seekTo(0)
+            else -> playPreviousEpisode(id)
+        }
+    }
+
+    private fun playsEpisodeWithoutChapters(): Boolean {
+        val open = graph.sessions[player.currentMediaItem?.mediaId] ?: return false
+        return open.id is MediaId.Episode && open.chapters.size < 2
     }
 
     /** Elapsed realtime of the last bookmark, the car button shows it as set for a moment. */
@@ -254,12 +295,12 @@ class PlaybackService : MediaLibraryService() {
                 .build(),
             CommandButton.Builder(CommandButton.ICON_PREVIOUS)
                 .setSessionCommand(PlayerCommands.PREVIOUS_CHAPTER)
-                .setDisplayName(getString(R.string.command_previous_chapter))
+                .setDisplayName(getString(if (playsEpisodeWithoutChapters()) R.string.command_previous_episode else R.string.command_previous_chapter))
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
             CommandButton.Builder(CommandButton.ICON_NEXT)
                 .setSessionCommand(PlayerCommands.NEXT_CHAPTER)
-                .setDisplayName(getString(R.string.command_next_chapter))
+                .setDisplayName(getString(if (playsEpisodeWithoutChapters()) R.string.command_next_episode else R.string.command_next_chapter))
                 .setSlots(CommandButton.SLOT_OVERFLOW)
                 .build(),
             CommandButton.Builder(speedIcon(playback.speed))
@@ -461,8 +502,8 @@ class PlaybackService : MediaLibraryService() {
                 }
 
                 PlayerCommands.ADD_BOOKMARK.customAction -> addBookmark()
-                PlayerCommands.NEXT_CHAPTER.customAction -> player.nextChapter()
-                PlayerCommands.PREVIOUS_CHAPTER.customAction -> player.previousChapter()
+                PlayerCommands.NEXT_CHAPTER.customAction -> nextTrack()
+                PlayerCommands.PREVIOUS_CHAPTER.customAction -> previousTrack()
 
                 PlayerCommands.SET_SLEEP.customAction -> {
                     val minutes = args.getInt(PlayerCommands.ARG_MINUTES, 0)
@@ -510,6 +551,7 @@ class PlaybackService : MediaLibraryService() {
         const val SEARCH_SUPPORTED = "android.media.browse.SEARCH_SUPPORTED"
         const val BOOKMARK_FEEDBACK_MS = 3_000L
         const val CORRECTION_WINDOW_MS = 15_000L
+        const val RESTART_EPISODE_MS = 3_000L
 
         fun <T> List<T>.page(page: Int, pageSize: Int): ImmutableList<T> {
             if (pageSize <= 0 || pageSize == Int.MAX_VALUE) return ImmutableList.copyOf(this)

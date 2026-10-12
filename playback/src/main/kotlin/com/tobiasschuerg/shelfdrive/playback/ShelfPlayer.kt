@@ -83,6 +83,10 @@ class ShelfPlayer(
         return Futures.immediateVoidFuture()
     }
 
+    fun hasNextChapter(): Boolean = nextChapterStart(player.currentPosition) != null
+
+    fun hasPreviousChapter(): Boolean = previousChapterStart(player.currentPosition) != null
+
     /** Jumps to the next chapter, or skips forward when there is none. */
     fun nextChapter() {
         val position = player.currentPosition

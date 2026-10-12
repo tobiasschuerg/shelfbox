@@ -20,6 +20,8 @@
     <string name="error_bookmark">Couldn\'t save the bookmark</string>
     <string name="command_previous_chapter">Previous chapter</string>
     <string name="command_next_chapter">Next chapter</string>
+    <string name="command_next_episode">Next episode</string>
+    <string name="command_previous_episode">Previous episode</string>
     <string name="error_not_logged_in">Log in on your phone first</string>
     <string name="error_offline">The server can\'t be reached and this title isn\'t downloaded</string>
     <string name="error_open_app">Open app</string>
