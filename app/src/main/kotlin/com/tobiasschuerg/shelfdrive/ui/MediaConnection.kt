@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
 import com.tobiasschuerg.shelfdrive.playback.ListeningSessions
+import com.tobiasschuerg.shelfdrive.playback.MediaId
 import com.tobiasschuerg.shelfdrive.playback.OpenSession
 import com.tobiasschuerg.shelfdrive.playback.PlaybackGraph
 import com.tobiasschuerg.shelfdrive.playback.PlaybackService
@@ -117,7 +118,8 @@ class MediaConnection(private val context: Context, private val scope: Coroutine
     fun play(mediaId: String) {
         val browser = browser ?: return
         error = null
-        if (mediaId == this.mediaId) {
+        // List items carry the list they are in, compare the titles
+        if (MediaId.parse(mediaId) == this.mediaId?.let(MediaId::parse)) {
             browser.play()
             return
         }

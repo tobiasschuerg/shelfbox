@@ -54,6 +54,7 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var session: MediaLibrarySession
     private lateinit var sync: ProgressSync
     private lateinit var sleepTimer: SleepTimer
+    private lateinit var playlist: LastPlaylist
 
     private val settings get() = graph.data.settings
     private val tree get() = graph.browseTree
@@ -61,6 +62,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         graph = PlaybackGraph.get(this)
+        playlist = LastPlaylist(this)
         exoPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
                 SessionMediaSourceFactory(graph.sessions, graph.data.api, DefaultMediaSourceFactory(graph.dataSourceFactory)),
@@ -178,28 +180,37 @@ class PlaybackService : MediaLibraryService() {
 
     private fun prefetchNextEpisode(playing: MediaId.Episode?) {
         nextEpisode = playing?.let { id ->
-            id to scope.async(Dispatchers.Default) { runCatching { tree.nextEpisode(id) }.getOrNull() }
+            id to scope.async(Dispatchers.Default) {
+                // Its details too, so it starts from the cache when the network is gone
+                findNextEpisode(id)?.also { next -> runCatching { graph.data.repository.item(next.itemId) } }
+            }
         }
     }
 
-    /** Episodes left with next or by autoplay, so previous goes back the same way. */
-    private val episodeHistory = ArrayDeque<MediaId.Episode>()
+    /** The first unfinished episode after [current] in the list it was started from, or in "New episodes". */
+    private suspend fun findNextEpisode(current: MediaId.Episode): MediaId.Episode? {
+        playlist.get()?.takeIf { current in it }?.let { return it.next(current, ::isFinished) }
+        return runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(current) } }.getOrNull()
+    }
+
+    /** The closest unfinished episode before [current], skipping the ones just played to the end. */
+    private suspend fun findPreviousEpisode(current: MediaId.Episode): MediaId.Episode? {
+        playlist.get()?.takeIf { current in it }?.let { return it.previous(current, ::isFinished) }
+        return runCatching { withContext(Dispatchers.Default) { tree.previousEpisode(current) } }.getOrNull()
+    }
+
+    private fun isFinished(id: MediaId.Episode) = graph.data.repository.isFinished(id.itemId, id.episodeId)
 
     private fun playNextEpisode(finished: MediaId.Episode) {
         val prefetched = nextEpisode?.takeIf { it.first == finished }?.second
-        playEpisode(finished, onStarted = { episodeHistory.addLast(finished) }) {
-            prefetched?.await() ?: runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(finished) } }.getOrNull()
-        }
+        playEpisode(finished) { prefetched?.await() ?: findNextEpisode(finished) }
     }
 
     private fun playPreviousEpisode(current: MediaId.Episode) {
-        val previous = episodeHistory.removeLastOrNull()
-        playEpisode(current) {
-            previous ?: runCatching { withContext(Dispatchers.Default) { tree.previousEpisode(current) } }.getOrNull()
-        }
+        playEpisode(current) { findPreviousEpisode(current) }
     }
 
-    private fun playEpisode(current: MediaId.Episode, onStarted: () -> Unit = {}, find: suspend () -> MediaId.Episode?) {
+    private fun playEpisode(current: MediaId.Episode, find: suspend () -> MediaId.Episode?) {
         player.advancing = true
         scope.launch {
             try {
@@ -213,7 +224,6 @@ class PlaybackService : MediaLibraryService() {
                 player.setMediaItem(graph.sessions.mediaItem(open), open.startPositionMs)
                 player.prepare()
                 player.play()
-                onStarted()
             } catch (e: IOException) {
                 Log.w(TAG, "Switching episodes from $current failed", e)
                 session.sendError(SessionError(SessionError.ERROR_IO, getString(R.string.error_offline)))
@@ -229,12 +239,15 @@ class PlaybackService : MediaLibraryService() {
         if (id is MediaId.Episode && !player.hasNextChapter()) playNextEpisode(id) else player.nextChapter()
     }
 
-    /** The previous chapter, episodes without one restart like a CD player, or go back to the previous episode. */
+    /**
+     * The previous chapter, episodes without one restart like a CD player, or go back to the previous episode. An
+     * episode that just ended doesn't restart, previous then goes to the one before it.
+     */
     private fun previousTrack() {
         val id = MediaId.parse(player.currentMediaItem?.mediaId.orEmpty())
         when {
             id !is MediaId.Episode || player.hasPreviousChapter() -> player.previousChapter()
-            player.currentPosition > RESTART_EPISODE_MS -> player.seekTo(0)
+            player.playbackState != Player.STATE_ENDED && player.currentPosition > RESTART_EPISODE_MS -> player.seekTo(0)
             else -> playPreviousEpisode(id)
         }
     }
@@ -534,7 +547,20 @@ class PlaybackService : MediaLibraryService() {
             val finished = repo.pendingProgress(id.itemId, id.episodeId)?.isFinished
                 ?: repo.progressOf(id.itemId, id.episodeId)?.isFinished
             if (finished != true) return id
-            return runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(id) } }.getOrNull() ?: id
+            return findNextEpisode(id) ?: id
+        }
+
+        /** Follows the list an episode was started from, and keeps following it when it is played again. */
+        private suspend fun updatePlaylist(played: MediaId.Playable, list: MediaId?) {
+            val current = playlist.get()
+            playlist.save(
+                when {
+                    played !is MediaId.Episode -> null
+                    list != null -> withContext(Dispatchers.Default) { tree.playlist(list) }?.takeIf { played in it }
+                    current != null && played in current -> current
+                    else -> null
+                },
+            )
         }
 
         /** Opens a listening session for a browse item or a voice search ("play <query>"). */
@@ -549,6 +575,7 @@ class PlaybackService : MediaLibraryService() {
             return try {
                 val open = graph.sessions.open(id)
                 tree.onPlay(id)
+                updatePlaylist(id, MediaId.parseList(requested.mediaId))
                 graph.sessions.mediaItem(open) to open.startPositionMs
             } catch (e: IOException) {
                 Log.w(TAG, "Opening $id failed", e)

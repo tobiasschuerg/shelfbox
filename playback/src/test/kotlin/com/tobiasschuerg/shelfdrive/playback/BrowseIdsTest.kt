@@ -22,6 +22,17 @@ class BrowseIdsTest {
     }
 
     @Test
+    fun `listed ids keep the playable and the list`() {
+        val episode = MediaId.Episode("i", "e")
+        val inShow = episode.listedIn(MediaId.Show("s"))
+        assertEquals(episode, MediaId.parse(inShow))
+        assertEquals(MediaId.Show("s"), MediaId.parseList(inShow))
+        assertEquals(MediaId.NewEpisodes, MediaId.parseList(episode.listedIn(MediaId.NewEpisodes)))
+        assertNull(MediaId.parseList(episode.asString()))
+        assertNull(MediaId.parse("lib/x|new"))
+    }
+
+    @Test
     fun `unknown ids are rejected`() {
         assertNull(MediaId.parse("nope"))
         assertNull(MediaId.parse("lib/x/nope"))

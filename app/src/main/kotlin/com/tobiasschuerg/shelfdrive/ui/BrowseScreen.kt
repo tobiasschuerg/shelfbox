@@ -184,7 +184,7 @@ private fun MediaList(
             items(list, key = { it.mediaId }) { item ->
                 MediaRow(
                     item = item,
-                    isCurrent = item.mediaId == connection.mediaId,
+                    isCurrent = MediaId.parse(item.mediaId) == connection.mediaId?.let(MediaId::parse),
                     onClick = { if (item.mediaMetadata.isPlayable == true) onPlay(item) else onOpen(item) },
                     onChanged = { reload++ },
                 )

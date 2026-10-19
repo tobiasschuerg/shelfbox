@@ -39,9 +39,16 @@ sealed interface MediaId {
     data class Episode(override val itemId: String, override val episodeId: String) : Playable
 
     companion object {
+        /** Separates a playable from the list it is listed in, see [listedIn]. */
+        const val LIST_SEPARATOR = '|'
+
+        /** The list an id from [listedIn] was listed in, null for plain ids. */
+        fun parseList(value: String): MediaId? = value.substringAfter(LIST_SEPARATOR, "").takeIf { it.isNotEmpty() }?.let(::parse)
+
         fun playable(itemId: String, episodeId: String?): Playable = if (episodeId == null) Book(itemId) else Episode(itemId, episodeId)
 
         fun parse(value: String): MediaId? {
+            if (LIST_SEPARATOR in value) return parse(value.substringBefore(LIST_SEPARATOR)) as? Playable
             if ('@' in value) {
                 val parent = parse(value.substringBefore('@')) ?: return null
                 val range = value.substringAfter('@')
@@ -111,3 +118,6 @@ fun MediaId.asString(): String = when (this) {
     is MediaId.Book -> "book/$itemId"
     is MediaId.Episode -> "episode/$itemId/$episodeId"
 }
+
+/** The id of a playable as listed in [list], so playback can continue along that list. */
+fun MediaId.Playable.listedIn(list: MediaId): String = "${asString()}${MediaId.LIST_SEPARATOR}${list.asString()}"

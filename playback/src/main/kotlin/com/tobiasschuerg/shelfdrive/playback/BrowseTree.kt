@@ -39,16 +39,32 @@ class BrowseTree(
 
     suspend fun children(id: MediaId, maxRootTabs: Int = DEFAULT_ROOT_TABS): List<MediaItem> {
         downloads.awaitStates()
-        return loadChildren(id, maxRootTabs).also { children ->
-            children.forEach { child ->
-                if (child.mediaMetadata.isBrowsable == true) {
-                    folderTitles[child.mediaId] = child.mediaMetadata.title.toString() to child.mediaMetadata.artworkUri?.toString()
-                } else if (isInsideLibrary(id)) {
-                    parentFolders[child.mediaId] = id
-                }
+        val children = loadChildren(id, maxRootTabs)
+        children.forEach { child ->
+            if (child.mediaMetadata.isBrowsable == true) {
+                folderTitles[child.mediaId] = child.mediaMetadata.title.toString() to child.mediaMetadata.artworkUri?.toString()
+            } else if (isInsideLibrary(id)) {
+                parentFolders[child.mediaId] = id
             }
         }
+        if (!isPlaylist(id)) return children
+        // Episodes carry the list they are in, so playback continues along it
+        return children.map { child ->
+            val episode = MediaId.parse(child.mediaId) as? MediaId.Episode ?: return@map child
+            child.buildUpon().setMediaId(episode.listedIn(id)).build()
+        }
     }
+
+    /** The episodes of [list] in their order, to continue along it. Null for lists that aren't one. */
+    suspend fun playlist(list: MediaId): Playlist? {
+        if (!isPlaylist(list)) return null
+        val episodes = runCatching { loadChildren(list, DEFAULT_ROOT_TABS) }.getOrNull()
+            ?.mapNotNull { MediaId.parse(it.mediaId) as? MediaId.Episode }
+        return episodes?.takeIf { it.isNotEmpty() }?.let { Playlist(list, it) }
+    }
+
+    private fun isPlaylist(id: MediaId) =
+        id == MediaId.ContinueListening || id == MediaId.NewEpisodes || id == MediaId.Downloads || id is MediaId.Show
 
     /**
      * Remembers the library folder [played] was started from, offered as "last opened" shortcut. Browsing alone
@@ -209,11 +225,13 @@ class BrowseTree(
         }
     }
 
-    /** The next newer episode in "New episodes" before [current], finished or not. */
+    /** The closest newer unfinished episode in "New episodes" before [current]. */
     suspend fun previousEpisode(current: MediaId.Episode): MediaId.Episode? {
         val episodes = repo.newEpisodes(hideFinished = false)
         val index = episodes.indexOfFirst { it.itemId == current.itemId && it.episode.id == current.episodeId }
-        return episodes.getOrNull(index - 1)?.takeIf { index > 0 }?.let { MediaId.Episode(it.itemId, it.episode.id) }
+        if (index < 0) return null
+        return episodes.take(index).lastOrNull { !repo.isFinished(it.itemId, it.episode.id) }
+            ?.let { MediaId.Episode(it.itemId, it.episode.id) }
     }
 
     /** The next older unfinished episode in "New episodes" after [finished], or the newest one. */
