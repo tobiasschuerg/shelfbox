@@ -33,6 +33,15 @@ class ShelfPlayer(
     @Volatile
     var advancing = false
 
+    /**
+     * Asked when play is pressed on a title that ended, e.g. after continuing with the next episode failed offline.
+     * Returns true when it continues with something else, otherwise the ended title restarts.
+     */
+    var continueAfterEnd: () -> Boolean = { false }
+
+    /** Whether a play request on an ended title is taken care of, instead of restarting it. */
+    private fun continuesAfterEnd() = advancing || continueAfterEnd()
+
     override fun getState(): State {
         val state = super.getState()
         val playback = settings.playback.value
@@ -59,7 +68,7 @@ class ShelfPlayer(
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         if (playWhenReady && !player.playWhenReady) {
             smartRewind()
-            if (player.playbackState == STATE_ENDED && !advancing) player.seekTo(0)
+            if (player.playbackState == STATE_ENDED && !continuesAfterEnd()) player.seekTo(0)
         } else if (!playWhenReady && player.playWhenReady) {
             pausedAt = SystemClock.elapsedRealtime()
         }
@@ -67,7 +76,8 @@ class ShelfPlayer(
     }
 
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
-        if (advancing && player.playbackState == STATE_ENDED && seekCommand == COMMAND_SEEK_TO_DEFAULT_POSITION) {
+        // media3 seeks to the start before playing an ended title
+        if (player.playbackState == STATE_ENDED && seekCommand == COMMAND_SEEK_TO_DEFAULT_POSITION && continuesAfterEnd()) {
             return Futures.immediateVoidFuture()
         }
         val position = player.currentPosition

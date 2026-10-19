@@ -79,6 +79,16 @@ class PlaybackService : MediaLibraryService() {
             .build()
         exoPlayer.setPlaybackSpeed(settings.playback.value.speed)
         player = ShelfPlayer(exoPlayer, graph.sessions, settings)
+        // Play on an episode that ended without the next one starting tries the next one again
+        player.continueAfterEnd = {
+            val ended = MediaId.parse(player.currentMediaItem?.mediaId.orEmpty()) as? MediaId.Episode
+            if (ended != null && settings.playback.value.autoplayNextEpisode) {
+                playNextEpisode(ended)
+                true
+            } else {
+                false
+            }
+        }
         sleepTimer = SleepTimer(exoPlayer, scope)
         sync = ProgressSync(player, graph.sessions, graph.data, graph.lastPlayed, scope, graph.scope) { finished ->
             val id = finished.id
@@ -206,6 +216,7 @@ class PlaybackService : MediaLibraryService() {
                 onStarted()
             } catch (e: IOException) {
                 Log.w(TAG, "Switching episodes from $current failed", e)
+                session.sendError(SessionError(SessionError.ERROR_IO, getString(R.string.error_offline)))
             } finally {
                 player.advancing = false
             }
@@ -474,7 +485,7 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
             isForPlayback: Boolean,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future {
-            val id = graph.lastPlayed.mediaId ?: throw IllegalStateException("Nothing played yet")
+            val id = resumeId() ?: throw IllegalStateException("Nothing played yet")
             if (!isForPlayback) {
                 // Only metadata for the system UI, don't open a listening session yet
                 val item = withContext(Dispatchers.Default) { tree.item(id) } ?: throw IllegalStateException("Unknown item")
@@ -513,6 +524,17 @@ class PlaybackService : MediaLibraryService() {
                 else -> return super.onCustomCommand(session, controller, customCommand, args)
             }
             return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+        }
+
+        /** The title played last, or the episode after it when that one was played to the end. */
+        private suspend fun resumeId(): MediaId.Playable? {
+            val id = graph.lastPlayed.mediaId ?: return null
+            if (id !is MediaId.Episode || !settings.playback.value.autoplayNextEpisode) return id
+            val repo = graph.data.repository
+            val finished = repo.pendingProgress(id.itemId, id.episodeId)?.isFinished
+                ?: repo.progressOf(id.itemId, id.episodeId)?.isFinished
+            if (finished != true) return id
+            return runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(id) } }.getOrNull() ?: id
         }
 
         /** Opens a listening session for a browse item or a voice search ("play <query>"). */
