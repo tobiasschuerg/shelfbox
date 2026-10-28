@@ -156,7 +156,7 @@ class Repository(
 
     /** @param wait ask the server first instead of using a cached, outdated state */
     suspend fun refreshProgress(maxAge: Duration = 30.seconds, wait: Boolean = false) {
-        val me = runCatching { cached("me", maxAge, wait) { api.me().copy(token = null, accessToken = null, refreshToken = null) } }.getOrNull() ?: return
+        val me = runCatching { cached(ME_KEY, maxAge, wait) { api.me().copy(token = null, accessToken = null, refreshToken = null) } }.getOrNull() ?: return
         _bookmarks.value = me.bookmarks
         val list = me.mediaProgress
         val pending = db.pendingProgress().all()
@@ -184,6 +184,8 @@ class Repository(
             val now = clock()
             val finishedAt = if (isFinished) map[key]?.finishedAt?.takeIf { map[key]?.isFinished == true } ?: now else null
             map + (key to MediaProgress(
+                // Kept so the server's entry can still be deleted, see resetProgress
+                id = map[key]?.id,
                 libraryItemId = itemId,
                 episodeId = episodeId,
                 duration = duration,
@@ -233,6 +235,24 @@ class Repository(
         } catch (_: IOException) {
             queueProgress(itemId, episodeId, currentTime, duration, finished)
         }
+    }
+
+    /** Forgets the progress of a title, so it is unplayed again and leaves "Continue". */
+    suspend fun resetProgress(itemId: String, episodeId: String?) {
+        val key = ProgressKey(itemId, episodeId)
+        try {
+            val progressId = _progress.value[key]?.id
+                ?: api.me().mediaProgress.firstOrNull { it.libraryItemId == itemId && it.episodeId == episodeId }?.id
+            if (progressId != null) api.deleteProgress(progressId)
+        } catch (_: IOException) {
+            // Offline, progress back at the start goes out later instead
+            queueProgress(itemId, episodeId, 0.0, progressOf(itemId, episodeId)?.duration ?: 0.0, false)
+            return
+        }
+        db.pendingProgress().delete(itemId, episodeId.orEmpty(), Long.MAX_VALUE)
+        _progress.update { it - key }
+        expire(CONTINUE_KEY)
+        expire(ME_KEY)
     }
 
     suspend fun addBookmark(itemId: String, time: Double, title: String) {
@@ -344,6 +364,7 @@ class Repository(
         /** Lists that change while listening, refreshed in the background once they are this old. */
         val VOLATILE = 30.seconds
         const val CONTINUE_KEY = "in-progress"
+        const val ME_KEY = "me"
         const val MEMORY_ENTRIES = 40
 
         /** Fetched per library, enough to still fill the list after hiding finished ones. */

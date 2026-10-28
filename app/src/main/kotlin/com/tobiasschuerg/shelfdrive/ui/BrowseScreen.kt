@@ -237,7 +237,13 @@ private fun MediaRow(item: MediaItem, isCurrent: Boolean, onClick: () -> Unit, o
             if (status == MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_FULLY_PLAYED) {
                 Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
             }
-            ItemMenu(playable, finished = status == MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_FULLY_PLAYED, onChanged = onChanged)
+            ItemMenu(
+                playable,
+                finished = status == MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_FULLY_PLAYED,
+                started = status == MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_PARTIALLY_PLAYED ||
+                    status == MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_FULLY_PLAYED,
+                onChanged = onChanged,
+            )
         }
     }
 }
@@ -255,7 +261,7 @@ private fun DownloadIndicator(id: MediaId.Playable) {
 }
 
 @Composable
-private fun ItemMenu(id: MediaId.Playable, finished: Boolean, onChanged: () -> Unit) {
+private fun ItemMenu(id: MediaId.Playable, finished: Boolean, started: Boolean, onChanged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val downloads = PlaybackGraph.get(context).downloads
@@ -283,6 +289,18 @@ private fun ItemMenu(id: MediaId.Playable, finished: Boolean, onChanged: () -> U
                     }
                 },
             )
+            if (started) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.reset_progress)) },
+                    onClick = {
+                        open = false
+                        scope.launch {
+                            runCatching { context.dataGraph.repository.resetProgress(id.itemId, id.episodeId) }
+                            onChanged()
+                        }
+                    },
+                )
+            }
         }
     }
 }

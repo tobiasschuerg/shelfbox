@@ -30,6 +30,7 @@
     <string name="downloaded">Heruntergeladen</string>
     <string name="mark_finished">Als beendet markieren</string>
     <string name="mark_unfinished">Als nicht beendet markieren</string>
+    <string name="reset_progress">Fortschritt zurücksetzen</string>
     <string name="empty_list">Hier ist nichts</string>
     <string name="load_error">Laden fehlgeschlagen: %s</string>
     <string name="retry">Erneut versuchen</string>

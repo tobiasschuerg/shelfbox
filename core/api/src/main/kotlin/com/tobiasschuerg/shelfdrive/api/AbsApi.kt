@@ -137,6 +137,12 @@ class AbsApi(
         client.fetch(request) { it.requireSuccess() }
     }
 
+    /** Deletes a progress entry by its [MediaProgress.id], the title is unplayed again. */
+    suspend fun deleteProgress(progressId: String) {
+        val request = Request.Builder().url(serverUrl.resolvePath("api/me/progress/$progressId")).delete().build()
+        client.fetch(request) { it.requireSuccess() }
+    }
+
     suspend fun addBookmark(itemId: String, time: Double, title: String): Bookmark =
         post("api/me/item/$itemId/bookmark", json.encodeToString(BookmarkRequest(time, title)))
 

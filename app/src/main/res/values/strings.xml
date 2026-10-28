@@ -31,6 +31,7 @@
     <string name="downloaded">Downloaded</string>
     <string name="mark_finished">Mark as finished</string>
     <string name="mark_unfinished">Mark as not finished</string>
+    <string name="reset_progress">Reset progress</string>
     <string name="empty_list">Nothing here</string>
     <string name="load_error">Couldn\'t load: %s</string>
     <string name="retry">Retry</string>
