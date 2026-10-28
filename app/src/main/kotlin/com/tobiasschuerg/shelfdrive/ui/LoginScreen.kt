@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 fun LoginScreen() {
     val context = LocalContext.current
     val graph = context.dataGraph
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var server by rememberSaveable { mutableStateOf(graph.accounts.lastServerUrl.orEmpty()) }
     var username by rememberSaveable { mutableStateOf(graph.accounts.lastUsername.orEmpty()) }
@@ -58,9 +60,9 @@ fun LoginScreen() {
         scope.launch {
             error = when (val result = AccountActions(graph).login(server, username, password)) {
                 LoginResult.Success -> null
-                LoginResult.InvalidUrl -> context.getString(R.string.login_error_url)
-                LoginResult.WrongCredentials -> context.getString(R.string.login_error_credentials)
-                is LoginResult.Unreachable -> context.getString(R.string.login_error_unreachable, result.reason)
+                LoginResult.InvalidUrl -> resources.getString(R.string.login_error_url)
+                LoginResult.WrongCredentials -> resources.getString(R.string.login_error_credentials)
+                is LoginResult.Unreachable -> resources.getString(R.string.login_error_unreachable, result.reason)
             }
             busy = false
         }

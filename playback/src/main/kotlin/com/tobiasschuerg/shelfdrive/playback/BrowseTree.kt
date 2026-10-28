@@ -1,8 +1,10 @@
 package com.tobiasschuerg.shelfdrive.playback
 
 import android.content.Context
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaConstants
 import com.tobiasschuerg.shelfdrive.api.Library
 import com.tobiasschuerg.shelfdrive.api.LibraryItem
@@ -20,6 +22,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 /** The tree Android Auto (and the phone UI) browses. */
+@OptIn(UnstableApi::class)
 class BrowseTree(
     private val context: Context,
     private val data: DataGraph,

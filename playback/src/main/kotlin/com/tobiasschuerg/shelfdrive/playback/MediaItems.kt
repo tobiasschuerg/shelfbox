@@ -4,8 +4,10 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import android.text.format.DateFormat as AndroidDateFormat
+import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaConstants
 import com.tobiasschuerg.shelfdrive.api.LibraryItem
 import com.tobiasschuerg.shelfdrive.api.MediaProgress
@@ -15,6 +17,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 /** Builds the [MediaItem]s of the browse tree. */
+@OptIn(UnstableApi::class)
 class MediaItems(
     private val context: Context,
     private val isDownloaded: (MediaId.Playable) -> Boolean = { false },

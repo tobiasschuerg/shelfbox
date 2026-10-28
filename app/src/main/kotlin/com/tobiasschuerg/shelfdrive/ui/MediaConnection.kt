@@ -3,6 +3,7 @@ package com.tobiasschuerg.shelfdrive.ui
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import androidx.annotation.OptIn
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -12,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaBrowser
 import androidx.media3.session.SessionToken
 import com.tobiasschuerg.shelfdrive.playback.ListeningSessions
@@ -31,6 +33,7 @@ import kotlinx.coroutines.launch
  * Connects the phone UI to [PlaybackService], the same way Android Auto does, and mirrors the player state
  * into Compose state.
  */
+@OptIn(UnstableApi::class)
 @Stable
 class MediaConnection(private val context: Context, private val scope: CoroutineScope) {
 

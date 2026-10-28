@@ -31,6 +31,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tobiasschuerg.shelfdrive.AccountActions
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     val graph = context.dataGraph
+    val resources = LocalResources.current
     val settings by graph.settings.playback.collectAsState()
     val account by graph.accounts.account.collectAsState()
     val scope = rememberCoroutineScope()
@@ -70,7 +72,7 @@ fun SettingsScreen(onClose: () -> Unit) {
                 stringResource(R.string.settings_sleep_default),
                 listOf(15, 30, 45, 60),
                 settings.sleepTimerMinutes,
-                label = { context.getString(R.string.sleep_minutes, it) },
+                label = { resources.getString(R.string.sleep_minutes, it) },
             ) { value -> graph.settings.update { it.copy(sleepTimerMinutes = value) } }
             SwitchRow(stringResource(R.string.settings_smart_rewind), stringResource(R.string.settings_smart_rewind_summary), settings.smartRewind) { value ->
                 graph.settings.update { it.copy(smartRewind = value) }

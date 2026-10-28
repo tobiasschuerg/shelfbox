@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ShelfDrive</string>
+    <string name="app_name" translatable="false">ShelfDrive</string>
     <string name="login_title">Connect to your Audiobookshelf server</string>
     <string name="login_server">Server address</string>
     <string name="login_server_hint">e.g. 192.168.1.10:13378 or https://abs.example.com</string>
