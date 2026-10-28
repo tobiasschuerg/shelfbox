@@ -118,8 +118,11 @@ data class MediaMetadata(
     val series: List<SeriesSequence> = emptyList(),
     val description: String? = null,
     val publishedYear: String? = null,
+    /** Podcasts: "serial" when the episodes are meant to be heard in order, otherwise "episodic". */
+    val type: String? = null,
 ) {
     val displayAuthor: String? get() = authorName?.takeIf { it.isNotBlank() } ?: author?.takeIf { it.isNotBlank() }
+    val isSerial: Boolean get() = type == "serial"
 }
 
 @Serializable

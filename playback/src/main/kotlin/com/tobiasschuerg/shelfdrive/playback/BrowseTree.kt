@@ -138,7 +138,7 @@ class BrowseTree(
         }.awaitAll().flatten()
     }
 
-    /** What to play for a voice request like "play <query>": the best matching book, or the newest open episode of a show. */
+    /** What to play for a voice request like "play <query>": the best matching book, or the first open episode of a show. */
     suspend fun playableFor(query: String): MediaId.Playable? {
         if (query.isBlank()) return null
         val results = coroutineScope {

@@ -142,12 +142,13 @@ class Repository(
         return db.cache().get(key)?.let { runCatching { json.decodeFromString<LibraryItem>(it.json) }.getOrNull() }
     }
 
-    /** Episodes of a show, newest first. */
+    /** Episodes of a show, newest first, or oldest first for serial shows meant to be heard in order. */
     suspend fun episodes(itemId: String, hideFinished: Boolean): List<EpisodeEntry> {
         refreshProgress()
         val item = item(itemId, maxAge = 5.minutes)
+        val byDate = compareBy<PodcastEpisode> { it.publishedAt ?: it.addedAt ?: 0 }
         return item.media.episodes
-            .sortedByDescending { it.publishedAt ?: it.addedAt ?: 0 }
+            .sortedWith(if (item.media.metadata.isSerial) byDate else byDate.reversed())
             .filter { !hideFinished || !isFinished(itemId, it.id) }
             .map { EpisodeEntry(itemId, item.libraryId, it, item.media.metadata.title, item.media.metadata.displayAuthor) }
     }
