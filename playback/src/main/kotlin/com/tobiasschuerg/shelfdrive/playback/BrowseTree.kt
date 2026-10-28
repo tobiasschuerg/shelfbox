@@ -254,7 +254,12 @@ class BrowseTree(
             val continueTitle = context.getString(R.string.browse_continue)
             add(items.folder(MediaId.ContinueListening, if (inProgress > 1) "$continueTitle ($inProgress)" else continueTitle))
             if (libraries.any { it.isPodcast }) {
-                add(items.folder(MediaId.NewEpisodes, context.getString(R.string.browse_new_episodes)))
+                // Episodes not started yet, the ones in progress are counted in "Continue"
+                val unplayed = runCatching {
+                    repo.newEpisodes(hideFinished = true).count { (repo.progressOf(it.itemId, it.episode.id)?.currentTime ?: 0.0) <= 0.0 }
+                }.getOrDefault(0)
+                val newTitle = context.getString(R.string.browse_new_episodes)
+                add(items.folder(MediaId.NewEpisodes, if (unplayed > 0) "$newTitle ($unplayed)" else newTitle))
             }
             when (libraries.size) {
                 0 -> Unit
