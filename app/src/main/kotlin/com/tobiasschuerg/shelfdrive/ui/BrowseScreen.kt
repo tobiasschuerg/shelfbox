@@ -56,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaConstants
 import coil3.compose.AsyncImage
 import com.tobiasschuerg.shelfdrive.R
@@ -66,6 +67,7 @@ import com.tobiasschuerg.shelfdrive.playback.DownloadState
 import com.tobiasschuerg.shelfdrive.playback.MediaId
 import com.tobiasschuerg.shelfdrive.playback.PlaybackGraph
 import com.tobiasschuerg.shelfdrive.playback.asString
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 private data class Entry(val id: String, val title: String)
@@ -163,6 +165,8 @@ private fun MediaList(
     val context = LocalContext.current
     // Lists come from the cache first, reload when the background refresh brought something new
     LaunchedEffect(Unit) { context.dataGraph.repository.changes.collect { reload++ } }
+    // Progress saved while playing, so the remaining times follow along
+    LaunchedEffect(Unit) { context.dataGraph.repository.progress.drop(1).collect { reload++ } }
     LaunchedEffect(parentId, refreshKey, reload, connection.browser) {
         if (connection.browser == null) return@LaunchedEffect
         runCatching { connection.children(parentId) }
@@ -182,9 +186,12 @@ private fun MediaList(
                 item(key = "header") { DownloadsHeader(onChanged = { reload++ }) }
             }
             items(list, key = { it.mediaId }) { item ->
+                val isCurrent = MediaId.parse(item.mediaId) == connection.mediaId?.let(MediaId::parse)
                 MediaRow(
                     item = item,
-                    isCurrent = MediaId.parse(item.mediaId) == connection.mediaId?.let(MediaId::parse),
+                    isCurrent = isCurrent,
+                    // The playing title follows the position, the list only knows the last saved progress
+                    liveProgress = if (isCurrent && connection.durationMs > 0) connection.positionMs.toFloat() / connection.durationMs else null,
                     onClick = { if (item.mediaMetadata.isPlayable == true) onPlay(item) else onOpen(item) },
                     onChanged = { reload++ },
                 )
@@ -194,8 +201,9 @@ private fun MediaList(
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
-private fun MediaRow(item: MediaItem, isCurrent: Boolean, onClick: () -> Unit, onChanged: () -> Unit) {
+private fun MediaRow(item: MediaItem, isCurrent: Boolean, liveProgress: Float?, onClick: () -> Unit, onChanged: () -> Unit) {
     val metadata = item.mediaMetadata
     val extras = metadata.extras
     val status = extras?.getInt(MediaConstants.EXTRAS_KEY_COMPLETION_STATUS, -1) ?: -1
@@ -228,8 +236,11 @@ private fun MediaRow(item: MediaItem, isCurrent: Boolean, onClick: () -> Unit, o
             metadata.subtitle?.let {
                 Text(it.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            if (status == MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_PARTIALLY_PLAYED) {
-                LinearProgressIndicator(progress = { fraction.toFloat() }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+            if (liveProgress != null || status == MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_PARTIALLY_PLAYED) {
+                LinearProgressIndicator(
+                    progress = { (liveProgress ?: fraction.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                )
             }
         }
         if (playable != null) {
