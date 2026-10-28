@@ -166,7 +166,7 @@ class MediaItems(
     }
 
     /** "Heute", "Gestern", "Montag", "3. Okt." or "3. Okt. 2025". */
-    private fun formatDate(epochMillis: Long): String {
+    fun formatDate(epochMillis: Long): String {
         val locale = Locale.getDefault()
         return when (val relative = RelativeDate.of(epochMillis, System.currentTimeMillis())) {
             RelativeDate.Today -> context.getString(R.string.date_today)

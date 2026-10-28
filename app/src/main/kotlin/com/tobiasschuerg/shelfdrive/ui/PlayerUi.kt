@@ -50,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -66,6 +67,7 @@ import coil3.compose.AsyncImage
 import com.tobiasschuerg.shelfdrive.R
 import com.tobiasschuerg.shelfdrive.data.dataGraph
 import com.tobiasschuerg.shelfdrive.playback.MediaId
+import com.tobiasschuerg.shelfdrive.playback.PlaybackGraph
 import com.tobiasschuerg.shelfdrive.playback.PlayerCommands
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -130,6 +132,15 @@ fun NowPlayingScreen(connection: MediaConnection, onClose: () -> Unit) {
     val session = connection.currentSession
     val chapters = session?.chapters.orEmpty()
     val chapterIndex = session?.chapterAt(connection.positionMs) ?: -1
+    // Episodes show when they came out, the session itself doesn't know
+    val episode = session?.id as? MediaId.Episode
+    val published by produceState<String?>(null, episode) {
+        value = episode?.let { id ->
+            val item = context.dataGraph.repository.cachedItem(id.itemId)
+            val date = item?.media?.episodes?.firstOrNull { it.id == id.episodeId }?.let { it.publishedAt ?: it.addedAt }
+            date?.takeIf { it > 0 }?.let(PlaybackGraph.get(context).browseTree.items::formatDate)
+        }
+    }
 
     LaunchedEffect(connection.hasItem) { if (!connection.hasItem) onClose() }
 
@@ -162,7 +173,7 @@ fun NowPlayingScreen(connection: MediaConnection, onClose: () -> Unit) {
                 textAlign = TextAlign.Center,
             )
             Text(
-                session?.session?.displayAuthor.orEmpty(),
+                listOfNotNull(session?.session?.displayAuthor?.takeIf { it.isNotBlank() }, published).joinToString(" · "),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
