@@ -2,42 +2,84 @@ package com.tobiasschuerg.shelfdrive
 
 import com.tobiasschuerg.shelfdrive.api.AbsApi
 import com.tobiasschuerg.shelfdrive.api.AbsHttpException
+import com.tobiasschuerg.shelfdrive.api.LoginResponse
+import com.tobiasschuerg.shelfdrive.api.OpenIdStart
+import com.tobiasschuerg.shelfdrive.api.ServerStatus
 import com.tobiasschuerg.shelfdrive.data.Account
 import com.tobiasschuerg.shelfdrive.data.DataGraph
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.HttpUrl
 import java.io.IOException
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 
 sealed interface LoginResult {
     data object Success : LoginResult
     data object InvalidUrl : LoginResult
     data class Unreachable(val reason: String) : LoginResult
     data object WrongCredentials : LoginResult
+
+    /** The browser has to open [url] to continue, the server sends it back to [AccountActions.OPENID_REDIRECT_URI]. */
+    data class OpenIdStarted(val url: String) : LoginResult
+    data object OpenIdUnavailable : LoginResult
+
+    /** The server's "Allowed Mobile Redirect URIs" don't include [AccountActions.OPENID_REDIRECT_URI]. */
+    data object OpenIdRedirectNotAllowed : LoginResult
+
+    /** The browser came back to a sign-in this app process didn't start, or one already finished. */
+    data object OpenIdExpired : LoginResult
 }
 
 class AccountActions(private val graph: DataGraph) {
 
     suspend fun login(serverInput: String, username: String, password: String): LoginResult {
-        val server = findServer(serverInput) ?: return if (AbsApi.parseServerUrl(serverInput) == null) {
-            LoginResult.InvalidUrl
-        } else {
-            LoginResult.Unreachable(lastError ?: "?")
-        }
+        val (server, _) = findServer(serverInput) ?: return serverNotFound(serverInput)
+        return authenticate { storeLogin(server, graph.api.login(server, username.trim(), password)) }
+    }
+
+    /** First half of an OpenID login: asks the server where to sign in and remembers the PKCE secrets. */
+    suspend fun startOpenId(serverInput: String): LoginResult {
+        val (server, status) = findServer(serverInput) ?: return serverNotFound(serverInput)
+        if ("openid" !in status.authMethods) return LoginResult.OpenIdUnavailable
+        val verifier = randomToken(32)
+        val state = randomToken(16)
         return try {
-            val response = graph.api.login(server, username.trim(), password)
-            val user = response.user
-            val accessToken = user.accessToken ?: user.token ?: return LoginResult.WrongCredentials
-            graph.repository.clear()
-            graph.accounts.login(
-                Account(server, user.id, user.username, response.userDefaultLibraryId),
-                accessToken,
-                user.refreshToken,
-            )
-            LoginResult.Success
+            val start = graph.api.startOpenId(server, OPENID_REDIRECT_URI, state, codeChallenge(verifier))
+            pendingOpenId = PendingOpenId(server, state, verifier, start)
+            LoginResult.OpenIdStarted(start.authorizationUrl)
         } catch (e: AbsHttpException) {
-            if (e.code == 401) LoginResult.WrongCredentials else LoginResult.Unreachable(e.message.orEmpty())
+            if (e.code == 400 && "redirect_uri" in e.message.orEmpty()) {
+                LoginResult.OpenIdRedirectNotAllowed
+            } else {
+                LoginResult.Unreachable(e.message.orEmpty())
+            }
         } catch (e: IOException) {
             LoginResult.Unreachable(e.message ?: e.javaClass.simpleName)
         }
+    }
+
+    /** Second half of an OpenID login, called with the query of the [OPENID_REDIRECT_URI] the browser opened. */
+    suspend fun finishOpenId(code: String?, state: String?): LoginResult {
+        val pending = pendingOpenId?.takeIf { it.state == state }
+        pendingOpenId = null
+        _openIdOutcome.value = null
+        _openIdFinishing.value = true
+        val result = try {
+            when {
+                pending == null -> LoginResult.OpenIdExpired
+                code.isNullOrEmpty() -> LoginResult.WrongCredentials
+                else -> authenticate {
+                    storeLogin(pending.server, graph.api.finishOpenId(pending.server, pending.start, code, pending.state, pending.verifier))
+                }
+            }
+        } finally {
+            _openIdFinishing.value = false
+        }
+        _openIdOutcome.value = result
+        return result
     }
 
     suspend fun logout() {
@@ -46,16 +88,39 @@ class AccountActions(private val graph: DataGraph) {
         graph.repository.clear()
     }
 
+    private suspend fun authenticate(block: suspend () -> LoginResult): LoginResult = try {
+        block()
+    } catch (e: AbsHttpException) {
+        if (e.code == 401) LoginResult.WrongCredentials else LoginResult.Unreachable(e.message.orEmpty())
+    } catch (e: IOException) {
+        LoginResult.Unreachable(e.message ?: e.javaClass.simpleName)
+    }
+
+    private suspend fun storeLogin(server: HttpUrl, response: LoginResponse): LoginResult {
+        val user = response.user
+        val accessToken = user.accessToken ?: user.token ?: return LoginResult.WrongCredentials
+        graph.repository.clear()
+        graph.accounts.login(
+            Account(server, user.id, user.username, response.userDefaultLibraryId),
+            accessToken,
+            user.refreshToken,
+        )
+        return LoginResult.Success
+    }
+
     private var lastError: String? = null
 
+    private fun serverNotFound(input: String): LoginResult =
+        if (AbsApi.parseServerUrl(input) == null) LoginResult.InvalidUrl else LoginResult.Unreachable(lastError ?: "?")
+
     /** Without a scheme, try https first and fall back to http, which many home servers use. */
-    private suspend fun findServer(input: String): HttpUrl? {
+    private suspend fun findServer(input: String): Pair<HttpUrl, ServerStatus>? {
         val parsed = AbsApi.parseServerUrl(input) ?: return null
         val candidates = if ("://" in input) listOf(parsed) else listOf(parsed.newBuilder().scheme("https").build(), parsed)
         for (candidate in candidates) {
             try {
                 val status = graph.api.status(candidate)
-                if (status.app == null || status.app == "audiobookshelf") return candidate
+                if (status.app == null || status.app == "audiobookshelf") return candidate to status
             } catch (e: IOException) {
                 lastError = e.message ?: e.javaClass.simpleName
             } catch (e: kotlinx.serialization.SerializationException) {
@@ -63,5 +128,35 @@ class AccountActions(private val graph: DataGraph) {
             }
         }
         return null
+    }
+
+    private class PendingOpenId(val server: HttpUrl, val state: String, val verifier: String, val start: OpenIdStart)
+
+    companion object {
+        /** Has to be listed under "Allowed Mobile Redirect URIs" in the server's OpenID settings. */
+        const val OPENID_REDIRECT_URI = "shelfdrive://oauth"
+
+        /** Lives as long as the process, the browser sign-in in between only takes a minute. */
+        private var pendingOpenId: PendingOpenId? = null
+
+        private val _openIdFinishing = MutableStateFlow(false)
+        val openIdFinishing: StateFlow<Boolean> = _openIdFinishing.asStateFlow()
+
+        private val _openIdOutcome = MutableStateFlow<LoginResult?>(null)
+
+        /** How the last OpenID sign-in ended, for the login screen to show an error. */
+        val openIdOutcome: StateFlow<LoginResult?> = _openIdOutcome.asStateFlow()
+
+        fun clearOpenIdOutcome() {
+            _openIdOutcome.value = null
+        }
+
+        private val random = SecureRandom()
+
+        private fun randomToken(bytes: Int): String =
+            Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(bytes).also(random::nextBytes))
+
+        internal fun codeChallenge(verifier: String): String = Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII)))
     }
 }

@@ -115,4 +115,53 @@ class AbsApiTest {
             lost = true
         }
     }
+
+    @Test
+    fun `openid start returns the provider url and the session cookies without following the redirect`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(302)
+                .setHeader("Location", "https://idp.example.com/authorize?state=s1")
+                .addHeader("Set-Cookie", "connect.sid=abc; Path=/; HttpOnly")
+                .addHeader("Set-Cookie", "auth_method=openid-mobile; Max-Age=600; Path=/"),
+        )
+
+        val start = api.startOpenId(server.url("/abs/"), "shelfdrive://oauth", "s1", "challenge")
+
+        assertEquals("https://idp.example.com/authorize?state=s1", start.authorizationUrl)
+        assertEquals("connect.sid=abc; auth_method=openid-mobile", start.cookies)
+        val request = server.takeRequest()
+        assertEquals("/abs/auth/openid", request.requestUrl!!.encodedPath)
+        assertEquals("shelfdrive://oauth", request.requestUrl!!.queryParameter("redirect_uri"))
+        assertEquals("code", request.requestUrl!!.queryParameter("response_type"))
+        assertEquals("challenge", request.requestUrl!!.queryParameter("code_challenge"))
+        assertEquals("S256", request.requestUrl!!.queryParameter("code_challenge_method"))
+        assertEquals("s1", request.requestUrl!!.queryParameter("state"))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `openid start reports a redirect uri the server does not allow`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(400).setBody("Invalid redirect_uri"))
+
+        val error = runCatching { api.startOpenId(server.url("/abs/"), "shelfdrive://oauth", "s1", "c") }.exceptionOrNull()
+
+        assertTrue(error is AbsHttpException && error.code == 400 && "redirect_uri" in error.message.orEmpty())
+    }
+
+    @Test
+    fun `openid finish sends verifier and cookies and reads the login`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"user":{"id":"u1","username":"tobi","accessToken":"a","refreshToken":"r"},"userDefaultLibraryId":"lib"}"""))
+
+        val login = api.finishOpenId(server.url("/abs/"), OpenIdStart("https://idp", "connect.sid=abc"), "code1", "s1", "verifier1")
+
+        assertEquals("a", login.user.accessToken)
+        assertEquals("r", login.user.refreshToken)
+        val request = server.takeRequest()
+        assertEquals("/abs/auth/openid/callback", request.requestUrl!!.encodedPath)
+        assertEquals("code1", request.requestUrl!!.queryParameter("code"))
+        assertEquals("s1", request.requestUrl!!.queryParameter("state"))
+        assertEquals("verifier1", request.requestUrl!!.queryParameter("code_verifier"))
+        assertEquals("connect.sid=abc", request.getHeader("Cookie"))
+        assertEquals("true", request.getHeader("x-return-tokens"))
+    }
 }

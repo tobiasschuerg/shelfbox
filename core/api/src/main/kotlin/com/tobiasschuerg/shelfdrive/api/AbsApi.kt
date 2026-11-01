@@ -34,6 +34,9 @@ class AbsApi(
 
     private val anonymousClient = baseClient
 
+    /** The OpenID flow needs the redirect and the session cookie of the first response, not the page behind it. */
+    private val noRedirectClient = baseClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
+
     /** Client that authorizes requests to the configured server, also used for streaming audio. */
     val client: OkHttpClient = baseClient.newBuilder()
         .addInterceptor(AuthInterceptor(auth))
@@ -53,6 +56,40 @@ class AbsApi(
             .post(json.encodeToString(LoginRequest(username, password)).toRequestBody(JSON))
             .build()
         return anonymousClient.fetch(request) { decode(it) }
+    }
+
+    /**
+     * Starts the server's OpenID mobile flow (PKCE). The server answers with a redirect to the identity provider,
+     * which the user opens in a browser. The returned cookies tie the later [finishOpenId] call to this sign-in.
+     */
+    suspend fun startOpenId(server: HttpUrl, redirectUri: String, state: String, codeChallenge: String): OpenIdStart {
+        val url = server.resolvePath("auth/openid").newBuilder()
+            .addQueryParameter("redirect_uri", redirectUri)
+            .addQueryParameter("response_type", "code")
+            .addQueryParameter("code_challenge", codeChallenge)
+            .addQueryParameter("code_challenge_method", "S256")
+            .addQueryParameter("state", state)
+            .build()
+        return noRedirectClient.fetch(Request.Builder().url(url).build()) { response ->
+            if (!response.isRedirect) response.requireSuccess()
+            val location = response.header("Location") ?: throw AbsHttpException(response.code, "No redirect to the identity provider")
+            val cookies = response.headers("Set-Cookie").joinToString("; ") { it.substringBefore(';') }
+            OpenIdStart(response.request.url.resolve(location)?.toString() ?: location, cookies)
+        }
+    }
+
+    /** Exchanges the code the identity provider sent back for a login, like [login] does for a password. */
+    suspend fun finishOpenId(server: HttpUrl, start: OpenIdStart, code: String, state: String, codeVerifier: String): LoginResponse {
+        val url = server.resolvePath("auth/openid/callback").newBuilder()
+            .addQueryParameter("state", state)
+            .addQueryParameter("code", code)
+            .addQueryParameter("code_verifier", codeVerifier)
+            .build()
+        val request = Request.Builder().url(url)
+            .header("x-return-tokens", "true")
+            .apply { if (start.cookies.isNotEmpty()) header("Cookie", start.cookies) }
+            .build()
+        return noRedirectClient.fetch(request) { decode(it) }
     }
 
     suspend fun logout() {

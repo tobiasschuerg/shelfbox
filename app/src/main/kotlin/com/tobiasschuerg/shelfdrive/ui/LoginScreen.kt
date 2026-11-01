@@ -1,5 +1,7 @@
 package com.tobiasschuerg.shelfdrive.ui
 
+import android.content.res.Resources
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -17,10 +19,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,6 +39,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import com.tobiasschuerg.shelfdrive.AccountActions
 import com.tobiasschuerg.shelfdrive.LoginResult
 import com.tobiasschuerg.shelfdrive.R
@@ -52,21 +57,27 @@ fun LoginScreen() {
     var password by rememberSaveable { mutableStateOf("") }
     var busy by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    val openIdFinishing by AccountActions.openIdFinishing.collectAsState()
+    val openIdOutcome by AccountActions.openIdOutcome.collectAsState()
+    val shownError = error ?: openIdOutcome?.let { errorMessage(resources, it) }
+    val working = busy || openIdFinishing
 
-    fun submit() {
-        if (busy) return
+    fun run(action: suspend AccountActions.() -> LoginResult) {
+        if (working) return
         busy = true
         error = null
+        AccountActions.clearOpenIdOutcome()
         scope.launch {
-            error = when (val result = AccountActions(graph).login(server, username, password)) {
-                LoginResult.Success -> null
-                LoginResult.InvalidUrl -> resources.getString(R.string.login_error_url)
-                LoginResult.WrongCredentials -> resources.getString(R.string.login_error_credentials)
-                is LoginResult.Unreachable -> resources.getString(R.string.login_error_unreachable, result.reason)
+            val result = AccountActions(graph).action()
+            if (result is LoginResult.OpenIdStarted) {
+                CustomTabsIntent.Builder().build().launchUrl(context, result.url.toUri())
             }
+            error = errorMessage(resources, result)
             busy = false
         }
     }
+
+    fun submit() = run { login(server, username, password) }
 
     Scaffold { padding ->
         Column(
@@ -110,13 +121,20 @@ fun LoginScreen() {
                     keyboardActions = KeyboardActions(onGo = { submit() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                shownError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = ::submit,
-                    enabled = !busy && server.isNotBlank() && username.isNotBlank(),
+                    enabled = !working && server.isNotBlank() && username.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    if (busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.login_button))
+                    if (working) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.login_button))
+                }
+                OutlinedButton(
+                    onClick = { run { startOpenId(server) } },
+                    enabled = !working && server.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.login_openid_button))
                 }
             }
             Text(
@@ -126,4 +144,14 @@ fun LoginScreen() {
             )
         }
     }
+}
+
+private fun errorMessage(resources: Resources, result: LoginResult): String? = when (result) {
+    LoginResult.Success, is LoginResult.OpenIdStarted -> null
+    LoginResult.InvalidUrl -> resources.getString(R.string.login_error_url)
+    LoginResult.WrongCredentials -> resources.getString(R.string.login_error_credentials)
+    is LoginResult.Unreachable -> resources.getString(R.string.login_error_unreachable, result.reason)
+    LoginResult.OpenIdUnavailable -> resources.getString(R.string.login_error_openid_unavailable)
+    LoginResult.OpenIdRedirectNotAllowed -> resources.getString(R.string.login_error_openid_redirect, AccountActions.OPENID_REDIRECT_URI)
+    LoginResult.OpenIdExpired -> resources.getString(R.string.login_error_openid_expired)
 }

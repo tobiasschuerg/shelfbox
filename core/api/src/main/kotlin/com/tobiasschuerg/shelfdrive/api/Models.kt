@@ -16,6 +16,9 @@ data class ServerStatus(
     val authMethods: List<String> = emptyList(),
 )
 
+/** Where to send the browser for an OpenID login, and the server session cookies that go with it. */
+data class OpenIdStart(val authorizationUrl: String, val cookies: String)
+
 @Serializable
 data class LoginRequest(val username: String, val password: String)
 

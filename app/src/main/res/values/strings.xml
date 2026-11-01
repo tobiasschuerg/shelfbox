@@ -10,6 +10,10 @@
     <string name="login_error_url">That doesn\'t look like a server address</string>
     <string name="login_error_unreachable">Server not reachable: %s</string>
     <string name="login_error_credentials">Wrong username or password</string>
+    <string name="login_openid_button">Log in with OpenID</string>
+    <string name="login_error_openid_unavailable">OpenID login is not enabled on this server</string>
+    <string name="login_error_openid_redirect">The server doesn\'t allow this app\'s OpenID redirect. Add %s under Settings → Authentication → OpenID Connect → Allowed Mobile Redirect URIs.</string>
+    <string name="login_error_openid_expired">The OpenID sign-in expired, please try again</string>
     <string name="login_disclaimer">ShelfDrive is an unofficial client for Audiobookshelf servers.</string>
     <string name="settings">Settings</string>
     <string name="back">Back</string>

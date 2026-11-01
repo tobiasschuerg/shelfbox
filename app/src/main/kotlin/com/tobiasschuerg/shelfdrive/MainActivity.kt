@@ -1,6 +1,7 @@
 package com.tobiasschuerg.shelfdrive
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -26,6 +27,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.lifecycleScope
 import com.tobiasschuerg.shelfdrive.data.dataGraph
 import com.tobiasschuerg.shelfdrive.ui.BrowseScreen
 import com.tobiasschuerg.shelfdrive.ui.LoginScreen
@@ -33,6 +35,7 @@ import com.tobiasschuerg.shelfdrive.ui.MediaConnection
 import com.tobiasschuerg.shelfdrive.ui.MiniPlayer
 import com.tobiasschuerg.shelfdrive.ui.NowPlayingScreen
 import com.tobiasschuerg.shelfdrive.ui.SettingsScreen
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -44,6 +47,21 @@ class MainActivity : ComponentActivity() {
                 val account by dataGraph.accounts.account.collectAsState()
                 if (account == null) LoginScreen() else MainContent()
             }
+        }
+        if (savedInstanceState == null) handleOpenIdRedirect(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleOpenIdRedirect(intent)
+    }
+
+    private fun handleOpenIdRedirect(intent: Intent) {
+        val uri = intent.data ?: return
+        if (uri.scheme + "://" + uri.host != AccountActions.OPENID_REDIRECT_URI) return
+        intent.data = null
+        lifecycleScope.launch {
+            AccountActions(dataGraph).finishOpenId(uri.getQueryParameter("code"), uri.getQueryParameter("state"))
         }
     }
 }
