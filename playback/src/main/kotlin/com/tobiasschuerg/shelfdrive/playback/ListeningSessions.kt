@@ -115,21 +115,34 @@ class ListeningSessions(
             .build()
     }
 
+    /** Whether [id] was played to the end, or so close to it that playing it again would start over. */
+    suspend fun isPlayedToEnd(id: MediaId.Playable): Boolean {
+        data.repository.refreshProgress()
+        return knownProgress(id, server = null).isAtEnd
+    }
+
     private suspend fun resumePositionMs(id: MediaId.Playable, server: PlaybackSession?): Long {
+        val known = knownProgress(id, server)
+        // Start finished titles from the beginning instead of right at the end
+        return if (known.isAtEnd) 0 else (known.seconds * 1000).toLong()
+    }
+
+    private suspend fun knownProgress(id: MediaId.Playable, server: PlaybackSession?): KnownProgress {
         val repo = data.repository
         val pending = repo.pendingProgress(id.itemId, id.episodeId)
         val known = repo.progressOf(id.itemId, id.episodeId)
-        val (seconds, finished, duration) = when {
+        return when {
             // Not synced yet, so newer than anything the server knows
-            pending != null -> Triple(pending.currentTime, pending.isFinished, pending.duration)
-            server != null -> Triple(server.currentTime, known?.isFinished == true, server.duration)
-            known != null -> Triple(known.currentTime, known.isFinished, known.duration)
+            pending != null -> KnownProgress(pending.currentTime, pending.isFinished, pending.duration)
+            server != null -> KnownProgress(server.currentTime, known?.isFinished == true, server.duration)
+            known != null -> KnownProgress(known.currentTime, known.isFinished, known.duration)
             // Never started, or the progress isn't known yet
-            else -> Triple(0.0, false, 0.0)
+            else -> KnownProgress(0.0, false, 0.0)
         }
-        // Start finished titles from the beginning instead of right at the end
-        if (finished || (duration > 0 && duration - seconds < RESTART_THRESHOLD_SECONDS)) return 0
-        return (seconds * 1000).toLong()
+    }
+
+    private class KnownProgress(val seconds: Double, val finished: Boolean, val duration: Double) {
+        val isAtEnd: Boolean get() = finished || (duration > 0 && duration - seconds < RESTART_THRESHOLD_SECONDS)
     }
 
     private fun playRequest() = PlayRequest(
@@ -184,9 +197,16 @@ class LastPlayed(context: Context) {
 
     val positionMs: Long get() = prefs.getLong("position", 0)
 
-    fun save(id: MediaId.Playable, positionMs: Long) = prefs.edit {
+    /**
+     * Whether it was played to the end, so resuming continues with what comes after it. Kept here because the
+     * progress loaded after a restart may not know yet that it ended.
+     */
+    val finished: Boolean get() = prefs.getBoolean("finished", false)
+
+    fun save(id: MediaId.Playable, positionMs: Long, finished: Boolean = false) = prefs.edit {
         putString("media_id", id.asString())
         putLong("position", positionMs)
+        putBoolean("finished", finished)
     }
 
     fun clear() = prefs.edit { clear() }

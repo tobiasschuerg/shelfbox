@@ -67,6 +67,7 @@ class ProgressSync(
         val session = current ?: return
         accumulateListened()
         val snapshot = Snapshot(session, session.durationMs, takeListened())
+        lastPlayed.save(session.id, session.durationMs, finished = true)
         sendScope.launch {
             send(snapshot, final = true)
             data.repository.markFinished(session.id.itemId, session.id.episodeId, true)
@@ -156,7 +157,9 @@ class ProgressSync(
         if (serverSessionId != null) {
             try {
                 val sync = SyncRequest(currentTime, snapshot.listenedMs / 1000.0, duration)
-                if (final) data.api.closeSession(serverSessionId, sync) else data.api.syncSession(serverSessionId, sync)
+                data.repository.sendingProgress(id.itemId, id.episodeId) {
+                    if (final) data.api.closeSession(serverSessionId, sync) else data.api.syncSession(serverSessionId, sync)
+                }
                 return@withContext
             } catch (e: IOException) {
                 // AbsHttpException 404: the server dropped the session, keep the progress anyway

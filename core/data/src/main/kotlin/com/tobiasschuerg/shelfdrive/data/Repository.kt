@@ -208,6 +208,15 @@ class Repository(
     /** Last progress for an item that hasn't reached the server yet. */
     suspend fun pendingProgress(itemId: String, episodeId: String?): PendingProgress? = db.pendingProgress().get(itemId, episodeId.orEmpty())
 
+    /**
+     * Runs [send], which gives the server the current progress of a title. Progress queued before then is outdated
+     * once that worked, and is dropped so it neither wins over newer progress nor overwrites it on the server later.
+     */
+    suspend fun <T> sendingProgress(itemId: String, episodeId: String?, send: suspend () -> T): T {
+        val startedAt = clock()
+        return send().also { db.pendingProgress().delete(itemId, episodeId.orEmpty(), startedAt) }
+    }
+
     /** @return true if nothing is left to send */
     suspend fun flushPendingProgress(): Boolean {
         for (pending in db.pendingProgress().all()) {
@@ -231,7 +240,7 @@ class Repository(
         val duration = progressOf(itemId, episodeId)?.duration ?: 0.0
         val currentTime = if (finished) duration else 0.0
         try {
-            api.setFinished(itemId, episodeId, finished)
+            sendingProgress(itemId, episodeId) { api.setFinished(itemId, episodeId, finished) }
             updateLocalProgress(itemId, episodeId, currentTime, duration, finished)
         } catch (_: IOException) {
             queueProgress(itemId, episodeId, currentTime, duration, finished)

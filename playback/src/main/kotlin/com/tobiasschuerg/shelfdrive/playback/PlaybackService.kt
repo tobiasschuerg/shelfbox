@@ -152,7 +152,12 @@ class PlaybackService : MediaLibraryService() {
         scope.launch {
             graph.sessions.corrections.collect { (open, positionMs) ->
                 val current = player.currentMediaItem?.mediaId == open.id.asString()
-                if (current && abs(player.currentPosition - open.startPositionMs) < CORRECTION_WINDOW_MS) player.seekTo(positionMs)
+                // Seeking an episode that just ended would play it again instead of the next one
+                val ended = player.playbackState == Player.STATE_ENDED || player.advancing
+                if (current && !ended && abs(player.currentPosition - open.startPositionMs) < CORRECTION_WINDOW_MS) {
+                    Log.i(TAG, "Following the server's position ${positionMs}ms instead of ${open.startPositionMs}ms for ${open.id}")
+                    player.seekTo(positionMs)
+                }
             }
         }
         // Stop and forget everything on logout
@@ -541,13 +546,14 @@ class PlaybackService : MediaLibraryService() {
 
         /** The title played last, or the episode after it when that one was played to the end. */
         private suspend fun resumeId(): MediaId.Playable? {
-            val id = graph.lastPlayed.mediaId ?: return null
+            val lastPlayed = graph.lastPlayed
+            val id = lastPlayed.mediaId ?: return null
             if (id !is MediaId.Episode || !settings.playback.value.autoplayNextEpisode) return id
-            val repo = graph.data.repository
-            val finished = repo.pendingProgress(id.itemId, id.episodeId)?.isFinished
-                ?: repo.progressOf(id.itemId, id.episodeId)?.isFinished
-            if (finished != true) return id
-            return findNextEpisode(id) ?: id
+            if (!lastPlayed.finished && !graph.sessions.isPlayedToEnd(id)) return id
+            // Not the ended episode again, also when the list it was started from has nothing left
+            return findNextEpisode(id)
+                ?: runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(id) } }.getOrNull()
+                ?: id
         }
 
         /** Follows the list an episode was started from, and keeps following it when it is played again. */
