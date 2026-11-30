@@ -193,6 +193,15 @@ class AbsApi(
         .addQueryParameter("format", "jpeg")
         .build()
 
+    /**
+     * [url] with the access token as query parameter, for players that can't send the authorization header, like
+     * a Cast device. The token expires like any other, so such urls only work for a while.
+     */
+    fun withToken(url: HttpUrl): HttpUrl {
+        val token = auth.accessToken ?: return url
+        return url.newBuilder().setQueryParameter("token", token).build()
+    }
+
     /** Resolves a track's server-relative `contentUrl`. */
     fun contentUrl(contentUrl: String): HttpUrl = serverUrl.resolvePath(contentUrl)
 

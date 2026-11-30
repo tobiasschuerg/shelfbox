@@ -65,4 +65,6 @@
     <string name="bookmarks">Bookmarks</string>
     <string name="add_bookmark">Bookmark</string>
     <string name="delete_bookmark">Delete bookmark</string>
+    <string name="playing_on">Playing on %1$s</string>
+    <string name="cast_device">a Cast device</string>
 </resources>

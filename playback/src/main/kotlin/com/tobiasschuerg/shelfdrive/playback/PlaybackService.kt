@@ -50,6 +50,7 @@ class PlaybackService : MediaLibraryService() {
     private val scope = MainScope()
     private lateinit var graph: PlaybackGraph
     private lateinit var exoPlayer: ExoPlayer
+    private lateinit var castPlayer: CastBookPlayer
     private lateinit var player: ShelfPlayer
     private lateinit var session: MediaLibrarySession
     private lateinit var sync: ProgressSync
@@ -80,7 +81,9 @@ class PlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         exoPlayer.setPlaybackSpeed(settings.playback.value.speed)
-        player = ShelfPlayer(exoPlayer, graph.sessions, settings)
+        castPlayer = CastBookPlayer.create(this, exoPlayer, graph.sessions, graph.data.api)
+        castPlayer.onLoadFailed = ::onCastLoadFailed
+        player = ShelfPlayer(castPlayer, graph.sessions, settings)
         // Play on an episode that ended without the next one starting tries the next one again
         player.continueAfterEnd = {
             val ended = MediaId.parse(player.currentMediaItem?.mediaId.orEmpty()) as? MediaId.Episode
@@ -91,7 +94,7 @@ class PlaybackService : MediaLibraryService() {
                 false
             }
         }
-        sleepTimer = SleepTimer(exoPlayer, scope)
+        sleepTimer = SleepTimer(player, scope)
         sync = ProgressSync(player, graph.sessions, graph.data, graph.lastPlayed, scope, graph.scope) { finished ->
             val id = finished.id
             if (id is MediaId.Episode) {
@@ -113,7 +116,7 @@ class PlaybackService : MediaLibraryService() {
                 }
         }
         scope.launch {
-            settings.playback.map { it.speed }.distinctUntilChanged().drop(1).collect { exoPlayer.setPlaybackSpeed(it) }
+            settings.playback.map { it.speed }.distinctUntilChanged().drop(1).collect { player.setPlaybackSpeed(it) }
         }
         // The bookmark button only makes sense for books
         player.addListener(object : Player.Listener {
@@ -124,6 +127,7 @@ class PlaybackService : MediaLibraryService() {
                 if (mediaItem?.mediaId == mediaId) return
                 mediaId = mediaItem?.mediaId
                 prefetchNextEpisode(MediaId.parse(mediaId.orEmpty()) as? MediaId.Episode)
+                openJoinedCastTitle(mediaId)
                 session.setMediaButtonPreferences(mediaButtons())
                 refreshCarLists()
             }
@@ -169,6 +173,36 @@ class PlaybackService : MediaLibraryService() {
                     graph.lastPlayed.clear()
                 }
                 session.notifyChildrenChanged(MediaId.Root.asString(), 0, null)
+            }
+        }
+    }
+
+    /**
+     * A Cast session that already played one of our titles when the app started has no listening session for it,
+     * progress and chapters need one.
+     */
+    private fun openJoinedCastTitle(mediaId: String?) {
+        val id = MediaId.parse(mediaId.orEmpty()) as? MediaId.Playable ?: return
+        if (!castPlayer.isRemote || graph.sessions[mediaId] != null) return
+        scope.launch {
+            try {
+                graph.sessions.open(id)
+                sync.refresh()
+            } catch (e: IOException) {
+                Log.w(TAG, "Opening the cast title $id failed", e)
+            }
+        }
+    }
+
+    /** The Cast device fetches the files itself, with the access token in the url, which may have expired. */
+    private fun onCastLoadFailed(failures: Int) {
+        scope.launch {
+            // Asking the server renews an expired token
+            val reachable = runCatching { graph.data.api.me() }.isSuccess
+            if (failures == 1 && reachable) {
+                castPlayer.reload()
+            } else {
+                session.sendError(SessionError(SessionError.ERROR_IO, getString(R.string.error_cast)))
             }
         }
     }

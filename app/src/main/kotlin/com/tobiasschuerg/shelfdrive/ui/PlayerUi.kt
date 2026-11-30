@@ -63,6 +63,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.media3.cast.MediaRouteButton
+import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
 import com.tobiasschuerg.shelfdrive.R
 import com.tobiasschuerg.shelfdrive.data.dataGraph
@@ -123,6 +125,11 @@ private fun PlayPauseButton(connection: MediaConnection, large: Boolean = false)
     }
 }
 
+/** Picks a Cast device to play on, or stops casting. */
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+fun CastButton() = MediaRouteButton()
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(connection: MediaConnection, onClose: () -> Unit) {
@@ -149,6 +156,7 @@ fun NowPlayingScreen(connection: MediaConnection, onClose: () -> Unit) {
             TopAppBar(
                 title = {},
                 navigationIcon = { IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
+                actions = { CastButton() },
             )
         },
     ) { padding ->
@@ -177,6 +185,13 @@ fun NowPlayingScreen(connection: MediaConnection, onClose: () -> Unit) {
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            connection.castDevice?.let { device ->
+                Text(
+                    stringResource(R.string.playing_on, device.ifBlank { stringResource(R.string.cast_device) }),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.tertiary,
+                )
+            }
             if (chapterIndex >= 0) {
                 Text(
                     chapters[chapterIndex].title.ifBlank { stringResource(R.string.chapter_of, chapterIndex + 1, chapters.size) },

@@ -23,6 +23,7 @@
     <string name="command_next_episode">Next episode</string>
     <string name="command_previous_episode">Previous episode</string>
     <string name="error_not_logged_in">Log in on your phone first</string>
+    <string name="error_cast">The Cast device couldn\'t play this title. Can it reach the server?</string>
     <string name="error_offline">The server can\'t be reached and this title isn\'t downloaded</string>
     <string name="error_open_app">Open app</string>
     <string name="download_channel">Downloads</string>

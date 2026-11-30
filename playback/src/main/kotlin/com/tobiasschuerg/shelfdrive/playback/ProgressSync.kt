@@ -77,6 +77,9 @@ class ProgressSync(
         current = null
     }
 
+    /** Picks up a listening session opened for the title that already plays, e.g. one joined on a Cast device. */
+    fun refresh() = onItemChanged()
+
     /** Closes the open session, e.g. when the service shuts down. */
     fun release() {
         player.removeListener(this)

@@ -64,4 +64,6 @@
     <string name="bookmarks">Lesezeichen</string>
     <string name="add_bookmark">Lesezeichen</string>
     <string name="delete_bookmark">Lesezeichen löschen</string>
+    <string name="playing_on">Wird auf %1$s abgespielt</string>
+    <string name="cast_device">einem Cast-Gerät</string>
 </resources>

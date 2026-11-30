@@ -110,6 +110,7 @@ fun BrowseScreen(
                         }
                     },
                     actions = {
+                        CastButton()
                         IconButton(onClick = {
                             scope.launch {
                                 context.dataGraph.repository.expireCache()

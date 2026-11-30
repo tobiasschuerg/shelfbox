@@ -24,6 +24,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     api(libs.media3.exoplayer)
     api(libs.media3.session)
+    api(libs.media3.cast)
     implementation(libs.media3.datasource.okhttp)
     implementation(libs.androidx.work.runtime)
 

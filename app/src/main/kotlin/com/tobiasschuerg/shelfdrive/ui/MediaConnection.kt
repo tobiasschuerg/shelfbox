@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.media3.cast.Cast
+import androidx.media3.common.DeviceInfo
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -59,6 +61,10 @@ class MediaConnection(private val context: Context, private val scope: Coroutine
     var sleepEndsAt by mutableStateOf<Long?>(null)
         private set
     var error by mutableStateOf<String?>(null)
+        private set
+
+    /** Name of the Cast device playback runs on, null while it plays on the phone. */
+    var castDevice by mutableStateOf<String?>(null)
         private set
 
     private val sessions: ListeningSessions get() = PlaybackGraph.get(context).sessions
@@ -160,5 +166,10 @@ class MediaConnection(private val context: Context, private val scope: Coroutine
         durationMs = player.duration.takeIf { it > 0 } ?: metadata.durationMs ?: 0
         speed = player.playbackParameters.speed
         player.playerError?.let { error = it.message }
+        castDevice = if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) {
+            Cast.getSingletonInstance(context).currentCastSession?.castDevice?.friendlyName ?: ""
+        } else {
+            null
+        }
     }
 }
