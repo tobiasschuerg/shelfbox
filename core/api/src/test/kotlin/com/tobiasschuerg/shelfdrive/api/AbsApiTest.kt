@@ -105,6 +105,7 @@ class AbsApiTest {
         @Volatile override var accessToken: String? = access
         @Volatile override var refreshToken: String? = refresh
         @Volatile var lost = false
+        @Volatile override var serviceToken: ServiceToken? = null
 
         override fun onTokensRefreshed(accessToken: String, refreshToken: String?) {
             this.accessToken = accessToken
@@ -163,5 +164,43 @@ class AbsApiTest {
         assertEquals("verifier1", request.requestUrl!!.queryParameter("code_verifier"))
         assertEquals("connect.sid=abc", request.getHeader("Cookie"))
         assertEquals("true", request.getHeader("x-return-tokens"))
+    }
+
+    @Test
+    fun `sends the service token to the server, also before login and for the refresh`() = runTest {
+        auth.serviceToken = ServiceToken(server.hostName, "id1", "secret1")
+        server.enqueue(MockResponse().setBody("""{"app":"audiobookshelf"}"""))
+        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse().setBody("""{"user":{"id":"u","username":"dev","accessToken":"new","refreshToken":"r2"}}"""))
+        server.enqueue(MockResponse().setBody("""{"libraryItems":[]}"""))
+
+        api.status(server.url("/abs/"))
+        api.itemsInProgress()
+
+        repeat(4) {
+            val request = server.takeRequest()
+            assertEquals(request.path, "id1", request.getHeader("CF-Access-Client-Id"))
+            assertEquals(request.path, "secret1", request.getHeader("CF-Access-Client-Secret"))
+        }
+    }
+
+    @Test
+    fun `keeps the service token from other hosts`() = runTest {
+        auth.serviceToken = ServiceToken("abs.example.com", "id1", "secret1")
+        server.enqueue(MockResponse().setBody("""{"libraries":[]}"""))
+
+        api.libraries()
+
+        assertNull(server.takeRequest().getHeader("CF-Access-Client-Id"))
+    }
+
+    @Test
+    fun `reports a redirect to the Cloudflare Access login`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "https://team.cloudflareaccess.com/cdn-cgi/access/login/abs"))
+
+        val error = runCatching { api.status(server.url("/abs/")) }.exceptionOrNull()
+
+        assertTrue(error.toString(), error is AccessBlockedException)
+        assertEquals(1, server.requestCount)
     }
 }

@@ -13,6 +13,11 @@
     <string name="login_error_openid_unavailable">Die OpenID-Anmeldung ist auf diesem Server nicht aktiviert</string>
     <string name="login_error_openid_redirect">Der Server erlaubt die OpenID-Weiterleitung dieser App nicht. Trage %s unter Einstellungen → Authentifizierung → OpenID Connect → Erlaubte Mobile-Weiterleitungs-URIs ein.</string>
     <string name="login_error_openid_expired">Die OpenID-Anmeldung ist abgelaufen, bitte erneut versuchen</string>
+    <string name="login_access_show">Cloudflare-Access-Service-Token</string>
+    <string name="login_access_client_id">CF-Access-Client-Id</string>
+    <string name="login_access_client_secret">CF-Access-Client-Secret</string>
+    <string name="login_access_hint">Nur für einen Server hinter Cloudflare Access, wird mit jeder Anfrage an ihn gesendet</string>
+    <string name="login_error_access">Cloudflare Access hat die App blockiert. Prüfe den Service-Token und ob die Richtlinien der Anwendung ihn erlauben.</string>
     <string name="login_disclaimer">ShelfDrive ist ein inoffizieller Client für Audiobookshelf-Server.</string>
     <string name="settings">Einstellungen</string>
     <string name="back">Zurück</string>

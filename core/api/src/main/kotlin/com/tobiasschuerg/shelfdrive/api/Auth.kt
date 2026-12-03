@@ -16,10 +16,49 @@ interface AuthStore {
     val accessToken: String?
     val refreshToken: String?
 
+    /** Sent with every request to its host, for a server behind Cloudflare Access. */
+    val serviceToken: ServiceToken? get() = null
+
     fun onTokensRefreshed(accessToken: String, refreshToken: String?)
 
     /** The refresh token was rejected, the user has to log in again. */
     fun onAuthLost()
+}
+
+/** Cloudflare Access service token for [host], lets the app through an Access gate that a browser would need a login for. */
+data class ServiceToken(val host: String, val clientId: String, val clientSecret: String) {
+    override fun toString() = "ServiceToken($host, $clientId)"
+}
+
+/** Cloudflare Access wants a login, the service token is missing or not allowed by the application's policies. */
+class AccessBlockedException(host: String) : IOException("Blocked by Cloudflare Access on $host, check the service token")
+
+/**
+ * Adds the [ServiceToken] headers. A network interceptor, so it sees every hop and a redirect to another host never
+ * gets them. Access answers a request it doesn't let through with a redirect to its login page, which is reported
+ * as [AccessBlockedException] instead of a confusing html page or redirect loop.
+ */
+internal class ServiceTokenInterceptor(private val auth: AuthStore) : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val token = auth.serviceToken?.takeIf { it.host == request.url.host }
+        val response = chain.proceed(
+            if (token == null) {
+                request
+            } else {
+                request.newBuilder()
+                    .header(CF_ACCESS_CLIENT_ID, token.clientId)
+                    .header(CF_ACCESS_CLIENT_SECRET, token.clientSecret)
+                    .build()
+            },
+        )
+        val location = if (response.isRedirect) response.header("Location")?.let(request.url::resolve) else null
+        if (location != null && location.host.endsWith(CLOUDFLARE_ACCESS_DOMAIN)) {
+            response.close()
+            throw AccessBlockedException(request.url.host)
+        }
+        return response
+    }
 }
 
 internal class AuthInterceptor(private val auth: AuthStore) : Interceptor {
@@ -90,3 +129,6 @@ internal class TokenAuthenticator(
 }
 
 private const val AUTHORIZATION = "Authorization"
+private const val CF_ACCESS_CLIENT_ID = "CF-Access-Client-Id"
+private const val CF_ACCESS_CLIENT_SECRET = "CF-Access-Client-Secret"
+private const val CLOUDFLARE_ACCESS_DOMAIN = ".cloudflareaccess.com"

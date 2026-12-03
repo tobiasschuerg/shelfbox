@@ -1,10 +1,12 @@
 package com.tobiasschuerg.shelfdrive
 
 import com.tobiasschuerg.shelfdrive.api.AbsApi
+import com.tobiasschuerg.shelfdrive.api.AccessBlockedException
 import com.tobiasschuerg.shelfdrive.api.AbsHttpException
 import com.tobiasschuerg.shelfdrive.api.LoginResponse
 import com.tobiasschuerg.shelfdrive.api.OpenIdStart
 import com.tobiasschuerg.shelfdrive.api.ServerStatus
+import com.tobiasschuerg.shelfdrive.api.ServiceToken
 import com.tobiasschuerg.shelfdrive.data.Account
 import com.tobiasschuerg.shelfdrive.data.DataGraph
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +24,9 @@ sealed interface LoginResult {
     data class Unreachable(val reason: String) : LoginResult
     data object WrongCredentials : LoginResult
 
+    /** Cloudflare Access in front of the server didn't let the app through. */
+    data object AccessBlocked : LoginResult
+
     /** The browser has to open [url] to continue, the server sends it back to [AccountActions.OPENID_REDIRECT_URI]. */
     data class OpenIdStarted(val url: String) : LoginResult
     data object OpenIdUnavailable : LoginResult
@@ -34,6 +39,17 @@ sealed interface LoginResult {
 }
 
 class AccountActions(private val graph: DataGraph) {
+
+    /**
+     * Cloudflare Access service token for the server in [serverInput], sent from the first request on. Blank
+     * values remove it.
+     */
+    fun useServiceToken(serverInput: String, clientId: String, clientSecret: String) {
+        val host = AbsApi.parseServerUrl(serverInput)?.host
+        graph.accounts.setServiceToken(
+            if (host == null || clientId.isBlank() || clientSecret.isBlank()) null else ServiceToken(host, clientId.trim(), clientSecret.trim()),
+        )
+    }
 
     suspend fun login(serverInput: String, username: String, password: String): LoginResult {
         val (server, _) = findServer(serverInput) ?: return serverNotFound(serverInput)
@@ -56,6 +72,8 @@ class AccountActions(private val graph: DataGraph) {
             } else {
                 LoginResult.Unreachable(e.message.orEmpty())
             }
+        } catch (_: AccessBlockedException) {
+            LoginResult.AccessBlocked
         } catch (e: IOException) {
             LoginResult.Unreachable(e.message ?: e.javaClass.simpleName)
         }
@@ -92,6 +110,8 @@ class AccountActions(private val graph: DataGraph) {
         block()
     } catch (e: AbsHttpException) {
         if (e.code == 401) LoginResult.WrongCredentials else LoginResult.Unreachable(e.message.orEmpty())
+    } catch (_: AccessBlockedException) {
+        LoginResult.AccessBlocked
     } catch (e: IOException) {
         LoginResult.Unreachable(e.message ?: e.javaClass.simpleName)
     }
@@ -109,9 +129,13 @@ class AccountActions(private val graph: DataGraph) {
     }
 
     private var lastError: String? = null
+    private var accessBlocked = false
 
-    private fun serverNotFound(input: String): LoginResult =
-        if (AbsApi.parseServerUrl(input) == null) LoginResult.InvalidUrl else LoginResult.Unreachable(lastError ?: "?")
+    private fun serverNotFound(input: String): LoginResult = when {
+        AbsApi.parseServerUrl(input) == null -> LoginResult.InvalidUrl
+        accessBlocked -> LoginResult.AccessBlocked
+        else -> LoginResult.Unreachable(lastError ?: "?")
+    }
 
     /** Without a scheme, try https first and fall back to http, which many home servers use. */
     private suspend fun findServer(input: String): Pair<HttpUrl, ServerStatus>? {
@@ -121,6 +145,8 @@ class AccountActions(private val graph: DataGraph) {
             try {
                 val status = graph.api.status(candidate)
                 if (status.app == null || status.app == "audiobookshelf") return candidate to status
+            } catch (_: AccessBlockedException) {
+                accessBlocked = true
             } catch (e: IOException) {
                 lastError = e.message ?: e.javaClass.simpleName
             } catch (e: kotlinx.serialization.SerializationException) {

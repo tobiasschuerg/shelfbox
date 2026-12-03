@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -55,6 +56,10 @@ fun LoginScreen() {
     var server by rememberSaveable { mutableStateOf(graph.accounts.lastServerUrl.orEmpty()) }
     var username by rememberSaveable { mutableStateOf(graph.accounts.lastUsername.orEmpty()) }
     var password by rememberSaveable { mutableStateOf("") }
+    val storedServiceToken = graph.accounts.serviceToken
+    var showAccess by rememberSaveable { mutableStateOf(storedServiceToken != null) }
+    var accessClientId by rememberSaveable { mutableStateOf(storedServiceToken?.clientId.orEmpty()) }
+    var accessClientSecret by rememberSaveable { mutableStateOf(storedServiceToken?.clientSecret.orEmpty()) }
     var busy by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val openIdFinishing by AccountActions.openIdFinishing.collectAsState()
@@ -68,7 +73,9 @@ fun LoginScreen() {
         error = null
         AccountActions.clearOpenIdOutcome()
         scope.launch {
-            val result = AccountActions(graph).action()
+            val actions = AccountActions(graph)
+            actions.useServiceToken(server, accessClientId, accessClientSecret)
+            val result = actions.action()
             if (result is LoginResult.OpenIdStarted) {
                 CustomTabsIntent.Builder().build().launchUrl(context, result.url.toUri())
             }
@@ -121,6 +128,30 @@ fun LoginScreen() {
                     keyboardActions = KeyboardActions(onGo = { submit() }),
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (showAccess) {
+                    OutlinedTextField(
+                        value = accessClientId,
+                        onValueChange = { accessClientId = it },
+                        label = { Text(stringResource(R.string.login_access_client_id)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = accessClientSecret,
+                        onValueChange = { accessClientSecret = it },
+                        label = { Text(stringResource(R.string.login_access_client_secret)) },
+                        supportingText = { Text(stringResource(R.string.login_access_hint)) },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    TextButton(onClick = { showAccess = true }, modifier = Modifier.align(Alignment.End)) {
+                        Text(stringResource(R.string.login_access_show))
+                    }
+                }
                 shownError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = ::submit,
@@ -150,6 +181,7 @@ private fun errorMessage(resources: Resources, result: LoginResult): String? = w
     LoginResult.Success, is LoginResult.OpenIdStarted -> null
     LoginResult.InvalidUrl -> resources.getString(R.string.login_error_url)
     LoginResult.WrongCredentials -> resources.getString(R.string.login_error_credentials)
+    LoginResult.AccessBlocked -> resources.getString(R.string.login_error_access)
     is LoginResult.Unreachable -> resources.getString(R.string.login_error_unreachable, result.reason)
     LoginResult.OpenIdUnavailable -> resources.getString(R.string.login_error_openid_unavailable)
     LoginResult.OpenIdRedirectNotAllowed -> resources.getString(R.string.login_error_openid_redirect, AccountActions.OPENID_REDIRECT_URI)

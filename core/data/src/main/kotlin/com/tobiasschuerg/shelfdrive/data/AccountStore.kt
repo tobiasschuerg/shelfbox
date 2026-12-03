@@ -3,6 +3,7 @@ package com.tobiasschuerg.shelfdrive.data
 import android.content.Context
 import androidx.core.content.edit
 import com.tobiasschuerg.shelfdrive.api.AuthStore
+import com.tobiasschuerg.shelfdrive.api.ServiceToken
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +40,21 @@ class AccountStore(context: Context) : AuthStore {
     override val accessToken: String? get() = prefs.getString(KEY_ACCESS, null)
 
     override val refreshToken: String? get() = prefs.getString(KEY_REFRESH, null)
+
+    @Volatile
+    override var serviceToken: ServiceToken? = readServiceToken()
+        private set
+
+    /** Kept over logout like the server url, so logging in again doesn't need the secret again. */
+    @Synchronized
+    fun setServiceToken(token: ServiceToken?) {
+        prefs.edit(commit = true) {
+            putString(KEY_ACCESS_HOST, token?.host)
+            putString(KEY_ACCESS_CLIENT_ID, token?.clientId)
+            putString(KEY_ACCESS_CLIENT_SECRET, token?.clientSecret)
+        }
+        serviceToken = token
+    }
 
     @Synchronized
     override fun onTokensRefreshed(accessToken: String, refreshToken: String?) {
@@ -88,6 +104,12 @@ class AccountStore(context: Context) : AuthStore {
         )
     }
 
+    private fun readServiceToken(): ServiceToken? = ServiceToken(
+        host = prefs.getString(KEY_ACCESS_HOST, null) ?: return null,
+        clientId = prefs.getString(KEY_ACCESS_CLIENT_ID, null) ?: return null,
+        clientSecret = prefs.getString(KEY_ACCESS_CLIENT_SECRET, null) ?: return null,
+    )
+
     private companion object {
         const val KEY_SERVER = "server_url"
         const val KEY_USER_ID = "user_id"
@@ -96,5 +118,8 @@ class AccountStore(context: Context) : AuthStore {
         const val KEY_ACCESS = "access_token"
         const val KEY_REFRESH = "refresh_token"
         const val KEY_DEVICE_ID = "device_id"
+        const val KEY_ACCESS_HOST = "cf_access_host"
+        const val KEY_ACCESS_CLIENT_ID = "cf_access_client_id"
+        const val KEY_ACCESS_CLIENT_SECRET = "cf_access_client_secret"
     }
 }

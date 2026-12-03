@@ -32,15 +32,16 @@ class AbsApi(
         encodeDefaults = true
     }
 
-    private val anonymousClient = baseClient
+    /** Every client below sends the service token, also before login and for the token refresh. */
+    private val anonymousClient = baseClient.newBuilder().addNetworkInterceptor(ServiceTokenInterceptor(auth)).build()
 
     /** The OpenID flow needs the redirect and the session cookie of the first response, not the page behind it. */
-    private val noRedirectClient = baseClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
+    private val noRedirectClient = anonymousClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
 
     /** Client that authorizes requests to the configured server, also used for streaming audio. */
-    val client: OkHttpClient = baseClient.newBuilder()
+    val client: OkHttpClient = anonymousClient.newBuilder()
         .addInterceptor(AuthInterceptor(auth))
-        .authenticator(TokenAuthenticator(auth, baseClient, json))
+        .authenticator(TokenAuthenticator(auth, anonymousClient, json))
         .build()
 
     private val serverUrl: HttpUrl
