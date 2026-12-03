@@ -20,6 +20,9 @@ import java.util.Base64
 
 sealed interface LoginResult {
     data object Success : LoginResult
+
+    /** [connect] found the server at [server], it offers the login methods in [authMethods] (empty on old servers). */
+    data class Connected(val server: String, val authMethods: List<String>) : LoginResult
     data object InvalidUrl : LoginResult
     data class Unreachable(val reason: String) : LoginResult
     data object WrongCredentials : LoginResult
@@ -44,11 +47,18 @@ class AccountActions(private val graph: DataGraph) {
      * Cloudflare Access service token for the server in [serverInput], sent from the first request on. Blank
      * values remove it.
      */
-    fun useServiceToken(serverInput: String, clientId: String, clientSecret: String) {
+    private fun useServiceToken(serverInput: String, clientId: String, clientSecret: String) {
         val host = AbsApi.parseServerUrl(serverInput)?.host
         graph.accounts.setServiceToken(
             if (host == null || clientId.isBlank() || clientSecret.isBlank()) null else ServiceToken(host, clientId.trim(), clientSecret.trim()),
         )
+    }
+
+    /** First step of the login: finds the server, with the service token if one is given. */
+    suspend fun connect(serverInput: String, clientId: String, clientSecret: String): LoginResult {
+        useServiceToken(serverInput, clientId, clientSecret)
+        val (server, status) = findServer(serverInput) ?: return serverNotFound(serverInput)
+        return LoginResult.Connected(server.toString(), status.authMethods)
     }
 
     suspend fun login(serverInput: String, username: String, password: String): LoginResult {

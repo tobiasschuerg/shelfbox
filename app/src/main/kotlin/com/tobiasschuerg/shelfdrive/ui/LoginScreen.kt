@@ -4,6 +4,7 @@ import android.content.res.Resources
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.tobiasschuerg.shelfdrive.AccountActions
@@ -54,12 +56,17 @@ fun LoginScreen() {
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var server by rememberSaveable { mutableStateOf(graph.accounts.lastServerUrl.orEmpty()) }
-    var username by rememberSaveable { mutableStateOf(graph.accounts.lastUsername.orEmpty()) }
-    var password by rememberSaveable { mutableStateOf("") }
     val storedServiceToken = graph.accounts.serviceToken
     var showAccess by rememberSaveable { mutableStateOf(storedServiceToken != null) }
     var accessClientId by rememberSaveable { mutableStateOf(storedServiceToken?.clientId.orEmpty()) }
     var accessClientSecret by rememberSaveable { mutableStateOf(storedServiceToken?.clientSecret.orEmpty()) }
+
+    // Second step, after the server answered: its url and the login methods it offers
+    var connectedServer by rememberSaveable { mutableStateOf<String?>(null) }
+    var authMethods by rememberSaveable { mutableStateOf("") }
+
+    var username by rememberSaveable { mutableStateOf(graph.accounts.lastUsername.orEmpty()) }
+    var password by rememberSaveable { mutableStateOf("") }
     var busy by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val openIdFinishing by AccountActions.openIdFinishing.collectAsState()
@@ -73,18 +80,28 @@ fun LoginScreen() {
         error = null
         AccountActions.clearOpenIdOutcome()
         scope.launch {
-            val actions = AccountActions(graph)
-            actions.useServiceToken(server, accessClientId, accessClientSecret)
-            val result = actions.action()
-            if (result is LoginResult.OpenIdStarted) {
-                CustomTabsIntent.Builder().build().launchUrl(context, result.url.toUri())
+            val result = AccountActions(graph).action()
+            when (result) {
+                is LoginResult.OpenIdStarted -> CustomTabsIntent.Builder().build().launchUrl(context, result.url.toUri())
+                is LoginResult.Connected -> {
+                    connectedServer = result.server
+                    authMethods = result.authMethods.joinToString(",")
+                }
+                else -> Unit
             }
-            error = errorMessage(resources, result)
+            error = if (result == LoginResult.AccessBlocked && !showAccess) {
+                showAccess = true
+                resources.getString(R.string.login_access_required)
+            } else {
+                errorMessage(resources, result)
+            }
             busy = false
         }
     }
 
-    fun submit() = run { login(server, username, password) }
+    fun connect() = run { connect(server, accessClientId, accessClientSecret) }
+
+    fun submit() = connectedServer?.let { url -> run { login(url, username, password) } }
 
     Scaffold { padding ->
         Column(
@@ -101,71 +118,118 @@ fun LoginScreen() {
             Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge)
             Text(stringResource(R.string.login_title), style = MaterialTheme.typography.bodyLarge)
             Column(Modifier.widthIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
-                    value = server,
-                    onValueChange = { server = it },
-                    label = { Text(stringResource(R.string.login_server)) },
-                    supportingText = { Text(stringResource(R.string.login_server_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = { username = it },
-                    label = { Text(stringResource(R.string.login_username)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text(stringResource(R.string.login_password)) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { submit() }),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (showAccess) {
+                val connected = connectedServer
+                if (connected == null) {
                     OutlinedTextField(
-                        value = accessClientId,
-                        onValueChange = { accessClientId = it },
-                        label = { Text(stringResource(R.string.login_access_client_id)) },
+                        value = server,
+                        onValueChange = { server = it },
+                        label = { Text(stringResource(R.string.login_server)) },
+                        supportingText = { Text(stringResource(R.string.login_server_hint)) },
                         singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = if (showAccess) ImeAction.Next else ImeAction.Go,
+                        ),
+                        keyboardActions = KeyboardActions(onGo = { connect() }),
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
-                        value = accessClientSecret,
-                        onValueChange = { accessClientSecret = it },
-                        label = { Text(stringResource(R.string.login_access_client_secret)) },
-                        supportingText = { Text(stringResource(R.string.login_access_hint)) },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    TextButton(onClick = { showAccess = true }, modifier = Modifier.align(Alignment.End)) {
-                        Text(stringResource(R.string.login_access_show))
+                    if (showAccess) {
+                        OutlinedTextField(
+                            value = accessClientId,
+                            onValueChange = { accessClientId = it },
+                            label = { Text(stringResource(R.string.login_access_client_id)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = accessClientSecret,
+                            onValueChange = { accessClientSecret = it },
+                            label = { Text(stringResource(R.string.login_access_client_secret)) },
+                            supportingText = { Text(stringResource(R.string.login_access_hint)) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { connect() }),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
-                }
-                shownError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Button(
-                    onClick = ::submit,
-                    enabled = !working && server.isNotBlank() && username.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (working) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.login_button))
-                }
-                OutlinedButton(
-                    onClick = { run { startOpenId(server) } },
-                    enabled = !working && server.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(stringResource(R.string.login_openid_button))
+                    shownError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Button(
+                        onClick = ::connect,
+                        enabled = !working && server.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (working) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.login_connect_button))
+                    }
+                } else {
+                    val methods = authMethods.split(',').filter { it.isNotEmpty() }
+                    // Old servers don't list their methods, offer both then
+                    val passwordLogin = methods.isEmpty() || "local" in methods
+                    val openIdLogin = methods.isEmpty() || "openid" in methods
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            connected.removeSuffix("/"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                connectedServer = null
+                                error = null
+                                AccountActions.clearOpenIdOutcome()
+                            },
+                            enabled = !working,
+                        ) {
+                            Text(stringResource(R.string.login_change_server))
+                        }
+                    }
+                    if (passwordLogin) {
+                        OutlinedTextField(
+                            value = username,
+                            onValueChange = { username = it },
+                            label = { Text(stringResource(R.string.login_username)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = { password = it },
+                            label = { Text(stringResource(R.string.login_password)) },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(onGo = { submit() }),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    shownError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    if (passwordLogin) {
+                        Button(
+                            onClick = { submit() },
+                            enabled = !working && username.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (working) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.login_button))
+                        }
+                    }
+                    if (openIdLogin) {
+                        val onlyOpenId = !passwordLogin
+                        val openId = { run { startOpenId(connected) } }
+                        if (onlyOpenId) {
+                            Button(onClick = openId, enabled = !working, modifier = Modifier.fillMaxWidth()) {
+                                if (working) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.login_openid_button))
+                            }
+                        } else {
+                            OutlinedButton(onClick = openId, enabled = !working, modifier = Modifier.fillMaxWidth()) {
+                                Text(stringResource(R.string.login_openid_button))
+                            }
+                        }
+                    }
                 }
             }
             Text(
@@ -178,7 +242,7 @@ fun LoginScreen() {
 }
 
 private fun errorMessage(resources: Resources, result: LoginResult): String? = when (result) {
-    LoginResult.Success, is LoginResult.OpenIdStarted -> null
+    LoginResult.Success, is LoginResult.OpenIdStarted, is LoginResult.Connected -> null
     LoginResult.InvalidUrl -> resources.getString(R.string.login_error_url)
     LoginResult.WrongCredentials -> resources.getString(R.string.login_error_credentials)
     LoginResult.AccessBlocked -> resources.getString(R.string.login_error_access)

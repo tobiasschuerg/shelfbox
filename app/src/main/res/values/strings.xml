@@ -14,7 +14,9 @@
     <string name="login_error_openid_unavailable">OpenID login is not enabled on this server</string>
     <string name="login_error_openid_redirect">The server doesn\'t allow this app\'s OpenID redirect. Add %s under Settings → Authentication → OpenID Connect → Allowed Mobile Redirect URIs.</string>
     <string name="login_error_openid_expired">The OpenID sign-in expired, please try again</string>
-    <string name="login_access_show">Cloudflare Access service token</string>
+    <string name="login_connect_button">Continue</string>
+    <string name="login_change_server">Change</string>
+    <string name="login_access_required">This server is behind Cloudflare Access. Enter a service token for it.</string>
     <string name="login_access_client_id">CF-Access-Client-Id</string>
     <string name="login_access_client_secret">CF-Access-Client-Secret</string>
     <string name="login_access_hint">Only for a server behind Cloudflare Access, sent with every request to it</string>
