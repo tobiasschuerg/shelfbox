@@ -1,7 +1,14 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// The upload key and its password are kept outside the repository, see docs/play-store.md
+val keystoreDir = File(System.getProperty("user.home"), ".shelfbox")
+val keystoreProperties = providers.fileContents(layout.projectDirectory.file(File(keystoreDir, "keystore.properties").path))
+    .asText.orNull?.let { text -> Properties().apply { load(text.reader()) } }
 
 android {
     namespace = "com.tobiasschuerg.shelfbox"
@@ -17,6 +24,17 @@ android {
         versionName = "0.1.0"
     }
 
+    signingConfigs {
+        keystoreProperties?.let { properties ->
+            create("upload") {
+                storeFile = keystoreDir.resolve(properties.getProperty("storeFile"))
+                storePassword = properties.getProperty("storePassword")
+                keyAlias = properties.getProperty("keyAlias")
+                keyPassword = properties.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -25,8 +43,8 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed locally with the debug key until a real release key exists
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the upload key the build still works, but Play rejects it
+            signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
         }
     }
 

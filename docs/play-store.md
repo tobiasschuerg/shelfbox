@@ -4,7 +4,7 @@ Texts, icon and feature graphic are in [fastlane/metadata/android](../fastlane/m
 
 ## Before the first upload
 
-- [ ] Upload key and release signing. The release build is still signed with the debug key, which Play rejects.
+- [x] Upload key, see [Signing](#signing). Without it the release build is signed with the debug key, which Play rejects.
 - [ ] Check `versionCode` / `versionName`. The release notes are named after the version code (`changelogs/1.txt`).
 - [ ] Test the minified release build: login, OpenID, playback, downloads, Android Auto, Cast.
 - [ ] App access for the Play review: the official Audiobookshelf demo server https://audiobooks.dev, login in the [Audiobookshelf readme](https://github.com/advplyr/audiobookshelf#demo). Its operator offers permanent test accounts for apps, ask for one before the production release.
@@ -15,6 +15,24 @@ Texts, icon and feature graphic are in [fastlane/metadata/android](../fastlane/m
 - [ ] README: replace "There are no releases yet" and the *Unknown sources* steps.
 
 Personal developer accounts created after 13 November 2023 first need a closed test with 12 testers for 14 days in a row.
+
+## Signing
+
+The release build reads the upload key from `~/.shelfbox/`, outside the repository. Create it once in PowerShell, it asks for a new password of at least 6 characters:
+
+```powershell
+$dir = "$HOME\.shelfbox"
+if (Test-Path "$dir\upload.jks") { throw "There already is an upload key in $dir" }
+$env:SHELFBOX_PW = [Net.NetworkCredential]::new('', (Read-Host 'New password' -AsSecureString)).Password
+New-Item -ItemType Directory -Force $dir | Out-Null
+& "$env:ProgramFiles\Android\Android Studio\jbr\bin\keytool.exe" -genkeypair -keystore "$dir\upload.jks" -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=ShelfBox" -storepass:env SHELFBOX_PW
+[IO.File]::WriteAllText("$dir\keystore.properties", "storeFile=upload.jks`nkeyAlias=upload`nstorePassword=$($env:SHELFBOX_PW.Replace('\', '\\'))`n")
+Remove-Item Env:SHELFBOX_PW
+```
+
+Back up the folder, for example in the password manager. If the key gets lost, Google can reset it as long as Play App Signing is used.
+
+`./gradlew :app:bundleRelease` then writes the signed bundle to `app/build/outputs/bundle/release/`.
 
 ## Store settings
 
