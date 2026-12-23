@@ -64,6 +64,8 @@
     <string name="settings_wifi_only">Nur über WLAN herunterladen</string>
     <string name="settings_account">Konto</string>
     <string name="settings_logged_in_as">%1$s auf %2$s</string>
+    <string name="privacy_policy">Datenschutzerklärung</string>
+    <string name="privacy_policy_url" formatted="false">https://github.com/tobiasschuerg/shelfbox/blob/main/docs/privacy.md#datenschutzerkl%C3%A4rung-f%C3%BCr-shelfbox</string>
     <string name="logout">Abmelden</string>
     <string name="chapter_of">Kapitel %1$d von %2$d</string>
     <string name="settings_autoplay">Nächste Folge abspielen</string>

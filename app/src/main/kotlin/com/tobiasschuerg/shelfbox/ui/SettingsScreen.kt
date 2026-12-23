@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,7 @@ fun SettingsScreen(onClose: () -> Unit) {
     val settings by graph.settings.playback.collectAsStateWithLifecycle()
     val account by graph.accounts.account.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
     val seconds = { value: Int -> resources.getString(R.string.settings_seconds, value) }
 
     Scaffold(
@@ -118,6 +121,13 @@ fun SettingsScreen(onClose: () -> Unit) {
                 onClick = { scope.launch { AccountActions(graph).logout() } },
                 modifier = Modifier.padding(16.dp),
             ) { Text(stringResource(R.string.logout)) }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            val privacyPolicyUrl = stringResource(R.string.privacy_policy_url)
+            TextButton(
+                // Without a browser there is nothing to open
+                onClick = { runCatching { uriHandler.openUri(privacyPolicyUrl) } },
+                modifier = Modifier.padding(horizontal = 4.dp),
+            ) { Text(stringResource(R.string.privacy_policy)) }
         }
     }
 }

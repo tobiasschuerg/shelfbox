@@ -65,6 +65,8 @@
     <string name="settings_wifi_only">Download on Wi-Fi only</string>
     <string name="settings_account">Account</string>
     <string name="settings_logged_in_as">%1$s on %2$s</string>
+    <string name="privacy_policy">Privacy policy</string>
+    <string name="privacy_policy_url" formatted="false">https://github.com/tobiasschuerg/shelfbox/blob/main/docs/privacy.md</string>
     <string name="logout">Log out</string>
     <string name="chapter_of">Chapter %1$d of %2$d</string>
     <string name="settings_autoplay">Play next episode</string>
