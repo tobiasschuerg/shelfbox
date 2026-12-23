@@ -2,9 +2,9 @@ package com.tobiasschuerg.shelfbox.playback
 
 import android.app.Notification
 import android.content.Context
-import android.net.Uri
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadManager
@@ -19,6 +19,9 @@ import com.tobiasschuerg.shelfbox.data.db.DownloadEntity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +30,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -58,6 +62,9 @@ class Downloads(
 
     private val loaded = CompletableDeferred<Unit>()
 
+    /** Conflated and handled one after the other, so an older reading never replaces a newer one. */
+    private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+
     /** Waits until the states are known, at most [timeout]. */
     suspend fun awaitStates(timeout: Duration = 2.seconds) {
         withTimeoutOrNull(timeout) { loaded.await() }
@@ -69,11 +76,26 @@ class Downloads(
             override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) = refresh()
             override fun onInitialized(downloadManager: DownloadManager) = refresh()
         })
-        refresh()
+        scope.launch {
+            while (true) {
+                val downloading = try {
+                    loadStates()
+                } catch (e: IOException) {
+                    Log.w(TAG, "Reading the downloads failed", e)
+                    false
+                }
+                // The manager doesn't tell about progress, look again while something is downloading
+                if (downloading) withTimeoutOrNull(PROGRESS_INTERVAL) { refreshRequests.receive() } else refreshRequests.receive()
+            }
+        }
         scope.launch {
             data.settings.playback.map { it.downloadOnWifiOnly }.distinctUntilChanged().collect { wifiOnly ->
                 val requirements = Requirements(if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
-                withContext(Dispatchers.Main) { manager.requirements = requirements }
+                withContext(Dispatchers.Main) {
+                    manager.requirements = requirements
+                    // It starts out paused, and only the service would resume it, which can't start from the background
+                    manager.resumeDownloads()
+                }
             }
         }
     }
@@ -82,37 +104,54 @@ class Downloads(
 
     /**
      * @param auto downloaded by [AutoDownloadWorker], which may remove it again. Does nothing for titles that are
-     * already downloaded, while a manual download keeps an auto downloaded title for good.
+     * already downloaded, while a manual download keeps an auto downloaded title for good. Failed ones are
+     * tried again.
      */
     suspend fun download(id: MediaId.Playable, auto: Boolean = false) {
         val existing = dao.get(id.itemId, id.episodeId.orEmpty())
-        if (existing != null && (auto || !existing.auto)) return
         if (existing != null) {
-            dao.put(existing.copy(auto = false))
+            if (existing.auto && !auto) dao.put(existing.copy(auto = false))
+            awaitStates()
+            if (state(id) == DownloadState.Failed) enqueue(id, data.api.json.decodeFromString(existing.sessionJson))
             refresh()
             return
         }
-        val item = data.repository.item(id.itemId)
-        val session = ListeningSessions.snapshot(item, id.episodeId) ?: throw IllegalArgumentException("Nothing to download")
-        val tracks = session.audioTracks
-        dao.put(
-            DownloadEntity(
-                itemId = id.itemId,
-                episodeId = id.episodeId.orEmpty(),
-                libraryId = item.libraryId,
-                title = session.displayTitle.orEmpty(),
-                author = session.displayAuthor,
-                sessionJson = data.api.json.encodeToString(session),
-                addedAt = System.currentTimeMillis(),
-                auto = auto,
-            ),
-        )
+        var item = data.repository.item(id.itemId)
+        val session = ListeningSessions.snapshot(item, id.episodeId)
+            // The cached show doesn't know an episode that just came out
+            ?: data.repository.item(id.itemId, maxAge = Duration.ZERO, wait = true).let { fresh ->
+                item = fresh
+                ListeningSessions.snapshot(fresh, id.episodeId)
+            }
+            ?: throw IOException("Nothing to download for $id")
+        // Not half of it when the user leaves the screen meanwhile
+        withContext(NonCancellable) {
+            dao.put(
+                DownloadEntity(
+                    itemId = id.itemId,
+                    episodeId = id.episodeId.orEmpty(),
+                    libraryId = item.libraryId,
+                    title = session.displayTitle.orEmpty(),
+                    author = session.displayAuthor,
+                    sessionJson = data.api.json.encodeToString(session),
+                    addedAt = System.currentTimeMillis(),
+                    auto = auto,
+                ),
+            )
+            enqueue(id, session)
+        }
+        refresh()
         // Fetch the cover now, it is needed offline
-        runCatching { context.contentResolver.openFileDescriptor(CoverProvider.uri(context, id.itemId), "r")?.close() }
+        withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.openFileDescriptor(CoverProvider.uri(context, id.itemId), "r")?.close() }
+        }
+    }
+
+    private suspend fun enqueue(id: MediaId.Playable, session: PlaybackSession) {
         // The manager belongs to the main thread
         withContext(Dispatchers.Main) {
-            tracks.forEach { track ->
-                val request = DownloadRequest.Builder(trackDownloadId(id, track.index), Uri.parse(data.api.contentUrl(track.contentUrl).toString()))
+            session.audioTracks.forEach { track ->
+                val request = DownloadRequest.Builder(trackDownloadId(id, track.index), data.api.contentUrl(track.contentUrl).toString().toUri())
                     .setMimeType(track.mimeType)
                     .setData(id.asString().toByteArray())
                     .build()
@@ -120,10 +159,20 @@ class Downloads(
             }
             startService()
         }
-        refresh()
     }
 
-    suspend fun remove(id: MediaId.Playable) {
+    /** Waits until everything is downloaded or has to wait, e.g. for Wi-Fi, at most [timeout]. */
+    suspend fun awaitIdle(timeout: Duration) {
+        withTimeoutOrNull(timeout) {
+            withContext(Dispatchers.Main) {
+                while (!manager.isInitialized || manager.downloadsPaused || !(manager.isIdle || manager.isWaitingForRequirements)) {
+                    delay(PROGRESS_INTERVAL)
+                }
+            }
+        }
+    }
+
+    suspend fun remove(id: MediaId.Playable) = withContext(NonCancellable) {
         val entity = dao.get(id.itemId, id.episodeId.orEmpty())
         val session = entity?.let { data.api.json.decodeFromString<PlaybackSession>(it.sessionJson) }
         withContext(Dispatchers.Main) {
@@ -146,32 +195,36 @@ class Downloads(
         .filter { state(MediaId.playable(it.itemId, it.episodeId.ifEmpty { null })) == DownloadState.Completed }
         .map { DownloadedTitle(data.api.json.decodeFromString(it.sessionJson), it.title, it.author) }
 
-    fun refresh() {
-        scope.launch {
-            val downloads = buildMap<String, MutableList<Download>> {
-                manager.downloadIndex.getDownloads().use { cursor ->
-                    while (cursor.moveToNext()) {
-                        val download = cursor.download
-                        getOrPut(String(download.request.data)) { mutableListOf() } += download
-                    }
+    private fun refresh() {
+        refreshRequests.trySend(Unit)
+    }
+
+    /** @return whether something is downloading right now */
+    private suspend fun loadStates(): Boolean {
+        val downloads = buildMap<String, MutableList<Download>> {
+            manager.downloadIndex.getDownloads().use { cursor ->
+                while (cursor.moveToNext()) {
+                    val download = cursor.download
+                    getOrPut(String(download.request.data)) { mutableListOf() } += download
                 }
             }
-            _states.value = dao.all().associate { entity ->
-                val id = MediaId.playable(entity.itemId, entity.episodeId.ifEmpty { null })
-                val tracks = downloads[id.asString()].orEmpty()
-                id to when {
-                    tracks.isEmpty() -> DownloadState.Failed
-                    tracks.any { it.state == Download.STATE_FAILED } -> DownloadState.Failed
-                    tracks.all { it.state == Download.STATE_COMPLETED } -> DownloadState.Completed
-                    else -> {
-                        val total = tracks.sumOf { it.contentLength.coerceAtLeast(0) }
-                        val done = tracks.sumOf { it.bytesDownloaded }
-                        DownloadState.Running(if (total > 0) done.toFloat() / total else 0f)
-                    }
-                }
-            }
-            loaded.complete(Unit)
         }
+        _states.value = dao.all().associate { entity ->
+            val id = MediaId.playable(entity.itemId, entity.episodeId.ifEmpty { null })
+            val tracks = downloads[id.asString()].orEmpty()
+            id to when {
+                tracks.isEmpty() -> DownloadState.Failed
+                tracks.any { it.state == Download.STATE_FAILED } -> DownloadState.Failed
+                tracks.all { it.state == Download.STATE_COMPLETED } -> DownloadState.Completed
+                else -> {
+                    val total = tracks.sumOf { it.contentLength.coerceAtLeast(0) }
+                    val done = tracks.sumOf { it.bytesDownloaded }
+                    DownloadState.Running(if (total > 0) done.toFloat() / total else 0f)
+                }
+            }
+        }
+        loaded.complete(Unit)
+        return downloads.values.any { tracks -> tracks.any { it.state == Download.STATE_DOWNLOADING } }
     }
 
     private fun trackDownloadId(id: MediaId.Playable, trackIndex: Int) = "${id.asString()}#$trackIndex"
@@ -190,9 +243,8 @@ class Downloads(
 
     private companion object {
         const val TAG = "Downloads"
+        val PROGRESS_INTERVAL = 2.seconds
     }
-
-
 }
 
 @OptIn(UnstableApi::class)

@@ -6,10 +6,13 @@ import android.content.Context
 import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import com.tobiasschuerg.shelfbox.data.dataGraph
+import kotlinx.coroutines.launch
 import okhttp3.Request
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 /**
@@ -26,12 +29,27 @@ class CoverProvider : ContentProvider() {
         val context = context ?: throw FileNotFoundException()
         val itemId = uri.lastPathSegment?.takeIf { ID_PATTERN.matches(it) } ?: throw FileNotFoundException(uri.toString())
         val file = coverFile(context, itemId)
-        if (!file.exists() || System.currentTimeMillis() - file.lastModified() > MAX_AGE) {
-            download(context, itemId, file)
+        if (!file.exists()) {
+            // Several rows may ask for the same cover at once, load it only once
+            synchronized(locks.getOrPut(itemId) { Any() }) {
+                if (!file.exists()) download(context, itemId, file)
+            }
+        } else if (System.currentTimeMillis() - file.lastModified() > MAX_AGE && refreshing.add(itemId)) {
+            // The old one is good enough until then, the server may be out of reach
+            context.dataGraph.scope.launch {
+                try {
+                    download(context, itemId, file)
+                } finally {
+                    refreshing -= itemId
+                }
+            }
         }
         if (!file.exists()) throw FileNotFoundException(uri.toString())
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
     }
+
+    private val locks = ConcurrentHashMap<String, Any>()
+    private val refreshing: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     private fun download(context: Context, itemId: String, target: File) {
         val graph = context.dataGraph
@@ -41,11 +59,15 @@ class CoverProvider : ContentProvider() {
             graph.api.client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return
                 target.parentFile?.mkdirs()
-                val temp = File(target.parentFile, "${target.name}.tmp")
-                temp.outputStream().use { response.body.byteStream().copyTo(it) }
-                temp.renameTo(target)
+                val temp = File.createTempFile(itemId, ".tmp", target.parentFile)
+                try {
+                    temp.outputStream().use { response.body.byteStream().copyTo(it) }
+                    temp.renameTo(target)
+                } finally {
+                    temp.delete()
+                }
             }
-        }
+        }.onFailure { Log.w(TAG, "Loading the cover of $itemId failed", it) }
     }
 
     override fun getType(uri: Uri) = "image/jpeg"
@@ -59,6 +81,7 @@ class CoverProvider : ContentProvider() {
     override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
 
     companion object {
+        private const val TAG = "CoverProvider"
         private const val COVER_SIZE = 512
         private val MAX_AGE = TimeUnit.DAYS.toMillis(14)
         private val ID_PATTERN = Regex("[A-Za-z0-9_-]+")

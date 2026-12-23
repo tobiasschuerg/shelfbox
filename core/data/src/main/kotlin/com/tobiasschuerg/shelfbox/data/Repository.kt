@@ -90,13 +90,17 @@ class Repository(
 
     suspend fun continueListening(): List<LibraryItem> = cached(CONTINUE_KEY, VOLATILE) { api.itemsInProgress() }
 
-    /** Latest episodes over all podcast libraries, newest first. */
-    suspend fun newEpisodes(hideFinished: Boolean, limit: Int = 50): List<EpisodeEntry> = coroutineScope {
+    /**
+     * Latest episodes over all podcast libraries, newest first.
+     *
+     * @param wait ask the server first instead of using a cached, outdated list
+     */
+    suspend fun newEpisodes(hideFinished: Boolean, limit: Int = 50, wait: Boolean = false): List<EpisodeEntry> = coroutineScope {
         refreshProgress()
         val podcastLibraries = libraries().filter { it.isPodcast }
         podcastLibraries.map { library ->
             async {
-                cached("recent-episodes:${library.id}", VOLATILE) { api.recentEpisodes(library.id, RECENT_EPISODES) }
+                cached("recent-episodes:${library.id}", VOLATILE, wait) { api.recentEpisodes(library.id, RECENT_EPISODES) }
             }
         }.awaitAll().flatten()
             .sortedByDescending { it.publishedAt ?: it.addedAt ?: 0 }
@@ -140,9 +144,9 @@ class Repository(
     suspend fun collections(libraryId: String): List<Collection> =
         cached("collections:$libraryId", 1.hours) { api.collections(libraryId) }
 
-    suspend fun item(itemId: String, maxAge: Duration = 10.minutes): LibraryItem = cached("item:$itemId", maxAge) {
-        api.item(itemId).withoutDescriptions()
-    }
+    /** @param wait ask the server first instead of using cached, outdated details */
+    suspend fun item(itemId: String, maxAge: Duration = 10.minutes, wait: Boolean = false): LibraryItem =
+        cached("item:$itemId", maxAge, wait) { api.item(itemId).withoutDescriptions() }
 
     /** The item as cached, however old, without asking the server. */
     suspend fun cachedItem(itemId: String): LibraryItem? {

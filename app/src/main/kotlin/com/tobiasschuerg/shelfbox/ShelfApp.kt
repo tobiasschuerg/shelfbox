@@ -31,6 +31,8 @@ class ShelfApp : Application(), DataGraphOwner, SingletonImageLoader.Factory {
                     // Progress that couldn't be sent last time
                     dataGraph.scheduleProgressSync()
                     AutoDownloadWorker.schedule(this@ShelfApp)
+                } else {
+                    AutoDownloadWorker.cancel(this@ShelfApp)
                 }
             }
         }

@@ -14,6 +14,7 @@ import androidx.work.WorkerParameters
 import com.tobiasschuerg.shelfbox.api.MediaProgress
 import com.tobiasschuerg.shelfbox.api.PodcastEpisode
 import com.tobiasschuerg.shelfbox.api.catching
+import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -43,8 +44,8 @@ class AutoDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
 
         if (!data.settings.playback.value.autoDownloadEpisodes) return Result.success()
         val newest = try {
-            repo.newEpisodes(hideFinished = true, limit = EPISODES)
-        } catch (e: Exception) {
+            repo.newEpisodes(hideFinished = true, limit = EPISODES, wait = true)
+        } catch (e: IOException) {
             Log.w(TAG, "Loading new episodes failed", e)
             return Result.retry()
         }
@@ -61,14 +62,20 @@ class AutoDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
             catching { graph.downloads.download(id, auto = true) }
                 .onFailure { Log.w(TAG, "Downloading $id failed", it) }
         }
+        // The download service can't start from the background, so this keeps the process alive for the downloads
+        graph.downloads.awaitIdle(DOWNLOAD_TIME)
         return Result.success()
     }
 
     companion object {
         private const val TAG = "AutoDownload"
+        private const val PERIODIC_WORK = "auto-download"
         const val EPISODES = 10
         val REMOVE_AFTER = 1.hours
         private val INTERVAL = 15.minutes
+
+        /** Workers are stopped after ten minutes, what is left continues with the next run. */
+        private val DOWNLOAD_TIME = 8.minutes
 
         /** The leading entries whose sizes add up to at most [limitBytes]. */
         internal fun <T> withinLimit(sized: List<Pair<T, Long>>, limitBytes: Long): List<T> {
@@ -94,7 +101,12 @@ class AutoDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
             val request = PeriodicWorkRequestBuilder<AutoDownloadWorker>(INTERVAL.toJavaDuration())
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork("auto-download", ExistingPeriodicWorkPolicy.KEEP, request)
+            WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.KEEP, request)
+        }
+
+        /** Nothing to check without an account. */
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_WORK)
         }
 
         fun runNow(context: Context) {
