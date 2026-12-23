@@ -1,0 +1,30 @@
+ShelfBox spielt die Hörbücher und Podcasts von deinem eigenen Audiobookshelf-Server ab, auf dem Handy und mit Android Auto im Auto.
+
+Du brauchst einen laufenden Audiobookshelf-Server und ein Konto darauf. Die App selbst enthält keine Hörbücher oder Podcasts.
+
+IM AUTO
+• Alle ungehörten Folgen aus all deinen Podcasts in einem Tab
+• Macht nach dem Ende einer Folge mit der nächsten ungehörten weiter
+• Tasten für Kapitel, Schlaftimer, Lesezeichen und Geschwindigkeit
+• Zeigt das aktuelle Kapitel und wie viel von einem Titel noch übrig ist
+• Vor und Zurück am Lenkrad springen ein paar Sekunden statt zu einem anderen Titel
+
+AUF DEM HANDY
+• Hörbücher und Folgen herunterladen und offline hören, der Fortschritt wird später synchronisiert
+• Hält die neuesten Folgen bereit und löscht sie nach dem Anhören, mit einstellbarem Speicherlimit
+• Lesezeichen, Schlaftimer und einstellbare Geschwindigkeit
+• Springt nach einer längeren Pause ein paar Sekunden zurück
+• Streamt auf Chromecast und andere Cast-Geräte
+
+DEIN SERVER
+• Anmeldung mit Passwort oder OpenID
+• Funktioniert im Heimnetz und über das Internet
+• Unterstützt Server hinter Cloudflare Access, mit einem Service-Token
+
+PRIVAT UND QUELLOFFEN
+Keine Werbung und kein Konto bei mir. Dein Hörfortschritt geht an deinen eigenen Server. Der Quellcode steht unter der GPL 3.0 auf GitHub:
+https://github.com/tobiasschuerg/shelfbox
+
+Bei ShelfBox geht es ums Hören. Deine Bibliothek verwaltest du in der Weboberfläche deines Servers.
+
+ShelfBox ist eine inoffizielle App und steht in keiner Verbindung zum Audiobookshelf-Projekt.

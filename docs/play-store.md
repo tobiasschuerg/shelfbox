@@ -1,0 +1,57 @@
+# Play Store release
+
+Texts, icon and feature graphic are in [fastlane/metadata/android](../fastlane/metadata/android), default language `en-US`. Images are only there, other languages fall back to them.
+
+## Before the first upload
+
+- [ ] Upload key and release signing. The release build is still signed with the debug key, which Play rejects.
+- [ ] Check `versionCode` / `versionName`. The release notes are named after the version code (`changelogs/1.txt`).
+- [ ] Test the minified release build: login, OpenID, playback, downloads, Android Auto, Cast.
+- [ ] App access for the Play review: the official Audiobookshelf demo server https://audiobooks.dev, login in the [Audiobookshelf readme](https://github.com/advplyr/audiobookshelf#demo). Its operator offers permanent test accounts for apps, ask for one before the production release.
+- [ ] Phone screenshots from the demo server, which only has public domain titles, 2 to 8 per language, into `<language>/images/phoneScreenshots/`. The long side may be at most 2.3 times the short one. No covers of commercial titles.
+- [ ] Videos for the foreground service declarations.
+- [ ] Link to the privacy policy in the app, Play requires it there too.
+- [x] App content declarations in the Play Console, as listed below. The foreground service ones follow with the first upload.
+- [ ] README: replace "There are no releases yet" and the *Unknown sources* steps.
+
+Personal developer accounts created after 13 November 2023 first need a closed test with 12 testers for 14 days in a row.
+
+## Store settings
+
+| Field | Value |
+| --- | --- |
+| App or game, price | App, free |
+| Category | Music & Audio |
+| Website | https://github.com/tobiasschuerg/shelfbox |
+| Contact | Same email address as the other apps |
+| Privacy policy | https://github.com/tobiasschuerg/shelfbox/blob/main/docs/privacy.md |
+| Form factors | Add Android Auto |
+
+## App content
+
+| Declaration | Answer |
+| --- | --- |
+| Ads | No |
+| App access | Restricted: users need their own Audiobookshelf server, reviewers use the official demo server |
+| Target audience | 18 and over, not designed for children |
+| Content rating | All answers No. Online content too: Google's [help page](https://support.google.com/googleplay/android-developer/answer/11070055) lists podcast players without content of their own that way |
+| Account creation in the app | No, accounts are created on the server |
+| Government app, financial features, health features | No |
+| Foreground service `mediaPlayback` | Plays audiobooks and podcasts while the app is in the background |
+| Foreground service `dataSync` | Downloads titles for offline listening, started by the user or by the automatic download setting |
+
+## Data safety
+
+Play counts everything sent off the device as collected, also when it doesn't go to the developer. The help page has no clear exception for a server the user runs, so this is the cautious answer:
+
+| Data type | Collected | Shared | Purpose |
+| --- | --- | --- | --- |
+| User IDs (username) | Yes, required | No | App functionality, account management |
+| App interactions (progress, listening time, bookmarks) | Yes, required | No | App functionality, analytics (Cast SDK) |
+| In-app search history (search terms go to the server) | Yes, optional | No | App functionality |
+| Device or other IDs (random installation id) | Yes, required | No | App functionality |
+
+- Encrypted in transit: **No**, because servers over plain `http` are allowed.
+- Users can request deletion: **No**, the data is on their own server.
+- The Cast SDK sends anonymized app activity and device information to Google, encrypted, with no way to opt out ([disclosure](https://developers.google.com/cast/docs/android_sender/data_disclosure)). This adds the purpose *Analytics* to app interactions.
+- Advertising ID: **No**, the merged release manifest has no `AD_ID` permission.
