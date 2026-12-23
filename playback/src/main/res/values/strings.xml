@@ -4,6 +4,11 @@
     <string name="browse_new_episodes">New episodes</string>
     <string name="browse_libraries">Libraries</string>
     <string name="browse_downloads">Downloads</string>
+    <!-- Tabs on the car display, longer titles are cut off there -->
+    <string name="tab_continue">Continue</string>
+    <string name="tab_new_episodes">Episodes</string>
+    <string name="tab_libraries">Libraries</string>
+    <string name="tab_downloads">Offline</string>
     <string name="browse_shows">Shows</string>
     <string name="browse_series">Series</string>
     <string name="browse_authors">Authors</string>

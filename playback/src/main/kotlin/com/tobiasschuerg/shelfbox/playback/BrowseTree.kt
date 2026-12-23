@@ -41,9 +41,10 @@ class BrowseTree(
 
     fun root(): MediaItem = items.folder(MediaId.Root, context.getString(R.string.browse_libraries))
 
-    suspend fun children(id: MediaId, maxRootTabs: Int = DEFAULT_ROOT_TABS): List<MediaItem> {
+    /** With [shortTabs] the root tabs get titles that fit on a car display, which cuts them off after about nine letters. */
+    suspend fun children(id: MediaId, maxRootTabs: Int = DEFAULT_ROOT_TABS, shortTabs: Boolean = false): List<MediaItem> {
         downloads.awaitStates()
-        val children = loadChildren(id, maxRootTabs)
+        val children = if (id == MediaId.Root) rootTabs(maxRootTabs, shortTabs) else loadChildren(id)
         children.forEach { child ->
             if (child.mediaMetadata.isBrowsable == true) {
                 folderTitles[child.mediaId] = child.mediaMetadata.title.toString() to child.mediaMetadata.artworkUri?.toString()
@@ -62,7 +63,7 @@ class BrowseTree(
     /** The episodes of [list] in their order, to continue along it. Null for lists that aren't one. */
     suspend fun playlist(list: MediaId): Playlist? {
         if (!isPlaylist(list)) return null
-        val episodes = catching { loadChildren(list, DEFAULT_ROOT_TABS) }.getOrNull()
+        val episodes = catching { loadChildren(list) }.getOrNull()
             ?.mapNotNull { MediaId.parse(it.mediaId) as? MediaId.Episode }
         return episodes?.takeIf { it.isNotEmpty() }?.let { Playlist(list, it) }
     }
@@ -84,8 +85,8 @@ class BrowseTree(
         _lastFolderChanged.tryEmit(Unit)
     }
 
-    private suspend fun loadChildren(id: MediaId, maxRootTabs: Int): List<MediaItem> = when (id) {
-        MediaId.Root -> rootTabs(maxRootTabs)
+    private suspend fun loadChildren(id: MediaId): List<MediaItem> = when (id) {
+        MediaId.Root -> rootTabs(DEFAULT_ROOT_TABS, short = false)
         MediaId.ContinueListening -> {
             repo.refreshProgress()
             repo.continueListening().also(::prefetch).map { items.inProgress(it, repo::progressOf) }
@@ -259,29 +260,39 @@ class BrowseTree(
         return next?.let { MediaId.Episode(it.itemId, it.episode.id) }
     }
 
-    private suspend fun rootTabs(max: Int): List<MediaItem> {
+    private suspend fun rootTabs(max: Int, short: Boolean): List<MediaItem> {
         val libraries = catching { repo.libraries() }.getOrDefault(emptyList())
         val tabs = buildList {
-            val inProgress = catching { repo.continueListening().size }.getOrDefault(0)
-            val continueTitle = context.getString(R.string.browse_continue)
-            add(items.folder(MediaId.ContinueListening, if (inProgress > 1) "$continueTitle ($inProgress)" else continueTitle))
+            val continueTitle = if (short) {
+                context.getString(R.string.tab_continue)
+            } else {
+                val inProgress = catching { repo.continueListening().size }.getOrDefault(0)
+                withCount(R.string.browse_continue, inProgress.takeIf { it > 1 })
+            }
+            add(items.folder(MediaId.ContinueListening, continueTitle))
             if (libraries.any { it.isPodcast }) {
-                // Episodes not started yet, the ones in progress are counted in "Continue"
-                val unplayed = catching {
-                    repo.newEpisodes(hideFinished = true).count { (repo.progressOf(it.itemId, it.episode.id)?.currentTime ?: 0.0) <= 0.0 }
-                }.getOrDefault(0)
-                val newTitle = context.getString(R.string.browse_new_episodes)
-                add(items.folder(MediaId.NewEpisodes, if (unplayed > 0) "$newTitle ($unplayed)" else newTitle))
+                val newTitle = if (short) {
+                    context.getString(R.string.tab_new_episodes)
+                } else {
+                    // Episodes not started yet, the ones in progress are counted in "Continue"
+                    val unplayed = catching {
+                        repo.newEpisodes(hideFinished = true).count { (repo.progressOf(it.itemId, it.episode.id)?.currentTime ?: 0.0) <= 0.0 }
+                    }.getOrDefault(0)
+                    withCount(R.string.browse_new_episodes, unplayed.takeIf { it > 0 })
+                }
+                add(items.folder(MediaId.NewEpisodes, newTitle))
             }
             when (libraries.size) {
                 0 -> Unit
                 1 -> add(libraryFolder(libraries.single()))
-                else -> add(items.folder(MediaId.Libraries, context.getString(R.string.browse_libraries)))
+                else -> add(items.folder(MediaId.Libraries, context.getString(if (short) R.string.tab_libraries else R.string.browse_libraries)))
             }
-            add(items.folder(MediaId.Downloads, context.getString(R.string.browse_downloads)))
+            add(items.folder(MediaId.Downloads, context.getString(if (short) R.string.tab_downloads else R.string.browse_downloads)))
         }
         return tabs.take(max.coerceAtLeast(1))
     }
+
+    private fun withCount(title: Int, count: Int?) = context.getString(title) + (count?.let { " ($it)" } ?: "")
 
     private fun libraryFolder(library: Library): MediaItem = items.folder(
         MediaId.Library(library.id),

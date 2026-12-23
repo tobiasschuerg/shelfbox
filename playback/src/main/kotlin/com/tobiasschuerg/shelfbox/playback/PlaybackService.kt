@@ -485,7 +485,7 @@ class PlaybackService : MediaLibraryService() {
             val id = MediaId.parse(parentId) ?: return@future LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
             if (graph.data.accounts.account.value == null) return@future notLoggedIn()
             try {
-                val children = tree.children(id, maxRootTabs)
+                val children = tree.children(id, maxRootTabs, shortTabs = browser.packageName != packageName)
                 LibraryResult.ofItemList(children.page(page, pageSize), params)
             } catch (e: IOException) {
                 Log.w(TAG, "Loading $parentId failed", e)
