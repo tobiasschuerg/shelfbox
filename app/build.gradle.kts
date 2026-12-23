@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.tobiasschuerg.shelfdrive"
+    namespace = "com.tobiasschuerg.shelfbox"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.tobiasschuerg.shelfdrive"
+        applicationId = "com.tobiasschuerg.shelfbox"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

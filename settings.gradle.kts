@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "shelfdrive"
+rootProject.name = "shelfbox"
 include(":app", ":playback", ":core:api", ":core:data")

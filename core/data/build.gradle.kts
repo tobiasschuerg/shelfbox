@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.tobiasschuerg.shelfdrive.data"
+    namespace = "com.tobiasschuerg.shelfbox.data"
     compileSdk = 37
 
     defaultConfig {

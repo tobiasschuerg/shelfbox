@@ -20,7 +20,7 @@
     <string name="login_access_client_secret">CF-Access-Client-Secret</string>
     <string name="login_access_hint">Nur für einen Server hinter Cloudflare Access, wird mit jeder Anfrage an ihn gesendet</string>
     <string name="login_error_access">Cloudflare Access hat die App blockiert. Prüfe den Service-Token und ob die Richtlinien der Anwendung ihn erlauben.</string>
-    <string name="login_disclaimer">ShelfDrive ist ein inoffizieller Client für Audiobookshelf-Server.</string>
+    <string name="login_disclaimer">ShelfBox ist ein inoffizieller Client für Audiobookshelf-Server.</string>
     <string name="settings">Einstellungen</string>
     <string name="back">Zurück</string>
     <string name="play">Abspielen</string>

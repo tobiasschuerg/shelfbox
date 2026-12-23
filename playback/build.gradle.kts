@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.tobiasschuerg.shelfdrive.playback"
+    namespace = "com.tobiasschuerg.shelfbox.playback"
     compileSdk = 37
 
     defaultConfig {

@@ -1,18 +1,18 @@
-# ShelfDrive
+# ShelfBox
 
 An Android Auto first client for [Audiobookshelf](https://www.audiobookshelf.org/) ([GitHub](https://github.com/advplyr/audiobookshelf)) servers.
 Unofficial and not affiliated with the Audiobookshelf project.
 
 I was missing some features in Android Auto, such as proper playback, storing progress and automatically playing the
 next episode. I created a few pull requests for the [official app](https://github.com/advplyr/audiobookshelf-app), but its priorities are currently
-elsewhere, so ShelfDrive covers them in the meantime. It is ~~built~~ vibecoded from scratch, not a fork of the official app.
+elsewhere, so ShelfBox covers them in the meantime. It is ~~built~~ vibecoded from scratch, not a fork of the official app.
 
 > [!NOTE]
-> ShelfDrive is a companion for listening in the car, not a replacement for the official app. It has my opinionated behavior built in.
+> ShelfBox is a companion for listening in the car, not a replacement for the official app. It has my opinionated behavior built in.
 
 ## Compared to the [official app](https://github.com/advplyr/audiobookshelf-app)
 
-|                                                            | ShelfDrive                                                   | Official app                                                  | Upstream                                                                                                                                                                                                                                                                                                                                               |
+|                                                            | ShelfBox                                                     | Official app                                                  | Upstream                                                                                                                                                                                                                                                                                                                                               |
 | ---------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Platform                                                   | Android, native Kotlin with Media3 and Jetpack Compose       | Android and iOS, Capacitor (Vue) with a native Android player |                                                                                                                                                                                                                                                                                                                                                        |
 | Server behind Cloudflare Access (service token)            | ✅                                                            | ❌                                                             | [#254](https://github.com/advplyr/audiobookshelf-app/issues/254), [PR #1768](https://github.com/advplyr/audiobookshelf-app/pull/1768)                                                                                                                                                                                                                    |
