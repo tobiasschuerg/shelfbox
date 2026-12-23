@@ -2,6 +2,7 @@ package com.tobiasschuerg.shelfbox.data
 
 import android.util.LruCache
 import com.tobiasschuerg.shelfbox.api.AbsApi
+import com.tobiasschuerg.shelfbox.api.AbsHttpException
 import com.tobiasschuerg.shelfbox.api.Author
 import com.tobiasschuerg.shelfbox.api.Bookmark
 import com.tobiasschuerg.shelfbox.api.Collection
@@ -12,13 +13,18 @@ import com.tobiasschuerg.shelfbox.api.PodcastEpisode
 import com.tobiasschuerg.shelfbox.api.ProgressUpdate
 import com.tobiasschuerg.shelfbox.api.SearchResponse
 import com.tobiasschuerg.shelfbox.api.Series
+import com.tobiasschuerg.shelfbox.api.User
+import com.tobiasschuerg.shelfbox.api.catching
 import com.tobiasschuerg.shelfbox.data.db.CacheEntry
 import com.tobiasschuerg.shelfbox.data.db.PendingProgress
 import com.tobiasschuerg.shelfbox.data.db.ShelfDatabase
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -71,6 +77,9 @@ class Repository(
 
     /** Progress of every item the user has started, kept up to date while playing. */
     val progress: StateFlow<Map<ProgressKey, MediaProgress>> = _progress.asStateFlow()
+
+    /** What changed here since the server was asked last, its cached answer doesn't know about that. */
+    private val localChanges = ConcurrentHashMap<ProgressKey, LocalChange>()
 
     private val _bookmarks = MutableStateFlow<List<Bookmark>>(emptyList())
 
@@ -157,19 +166,14 @@ class Repository(
 
     /** @param wait ask the server first instead of using a cached, outdated state */
     suspend fun refreshProgress(maxAge: Duration = 30.seconds, wait: Boolean = false) {
-        val me = runCatching { cached(ME_KEY, maxAge, wait) { api.me().copy(token = null, accessToken = null, refreshToken = null) } }.getOrNull() ?: return
+        val loaded = catching {
+            load(ME_KEY, maxAge, wait) { api.me().copy(token = null, accessToken = null, refreshToken = null) }
+        }.getOrNull() ?: return
+        val me = loaded.value as User
         _bookmarks.value = me.bookmarks
-        val list = me.mediaProgress
         val pending = db.pendingProgress().all()
-        _progress.value = buildMap {
-            list.forEach { put(ProgressKey(it.libraryItemId, it.episodeId), it) }
-            // Local progress that didn't reach the server yet wins over what the server knows
-            pending.forEach { local ->
-                val key = ProgressKey(local.itemId, local.episodeId.ifEmpty { null })
-                val remote = get(key)
-                if (remote == null || remote.lastUpdate < local.updatedAt) put(key, local.toMediaProgress())
-            }
-        }
+        localChanges.values.removeIf { it.at < loaded.fetchedAt }
+        _progress.update { mergeProgress(me.mediaProgress, pending, localChanges) }
     }
 
     fun progressOf(itemId: String, episodeId: String?): MediaProgress? = _progress.value[ProgressKey(itemId, episodeId)]
@@ -181,22 +185,21 @@ class Repository(
         val key = ProgressKey(itemId, episodeId)
         val previous = _progress.value[key]
         if (previous == null || previous.isFinished != isFinished) expire(CONTINUE_KEY)
-        _progress.update { map ->
-            val now = clock()
-            val finishedAt = if (isFinished) map[key]?.finishedAt?.takeIf { map[key]?.isFinished == true } ?: now else null
-            map + (key to MediaProgress(
-                // Kept so the server's entry can still be deleted, see resetProgress
-                id = map[key]?.id,
-                libraryItemId = itemId,
-                episodeId = episodeId,
-                duration = duration,
-                progress = if (duration > 0) currentTime / duration else 0.0,
-                currentTime = currentTime,
-                isFinished = isFinished,
-                lastUpdate = now,
-                finishedAt = finishedAt,
-            ))
-        }
+        val now = clock()
+        val updated = MediaProgress(
+            // Kept so the server's entry can still be deleted, see resetProgress
+            id = previous?.id,
+            libraryItemId = itemId,
+            episodeId = episodeId,
+            duration = duration,
+            progress = if (duration > 0) currentTime / duration else 0.0,
+            currentTime = currentTime,
+            isFinished = isFinished,
+            lastUpdate = now,
+            finishedAt = if (isFinished) previous?.finishedAt?.takeIf { previous.isFinished } ?: now else null,
+        )
+        localChanges[key] = LocalChange(now, updated)
+        _progress.update { it + (key to updated) }
     }
 
     /** Stores progress to be sent by [flushPendingProgress], used while the server can't be reached. */
@@ -219,7 +222,20 @@ class Repository(
 
     /** @return true if nothing is left to send */
     suspend fun flushPendingProgress(): Boolean {
-        for (pending in db.pendingProgress().all()) {
+        val queued = db.pendingProgress().all()
+        if (queued.isEmpty()) return true
+        val known = try {
+            api.me().mediaProgress.associateBy { ProgressKey(it.libraryItemId, it.episodeId) }
+        } catch (_: IOException) {
+            return false
+        }
+        for (pending in queued) {
+            val remote = known[ProgressKey(pending.itemId, pending.episodeId.ifEmpty { null })]
+            if (remote != null && remote.lastUpdate > pending.updatedAt) {
+                // Listened on another device since then, don't go back to the old position
+                db.pendingProgress().delete(pending.itemId, pending.episodeId, pending.updatedAt)
+                continue
+            }
             val update = ProgressUpdate(
                 currentTime = pending.currentTime,
                 duration = pending.duration,
@@ -228,8 +244,9 @@ class Repository(
             )
             try {
                 api.updateProgress(pending.itemId, pending.episodeId.ifEmpty { null }, update)
-            } catch (_: IOException) {
-                return false
+            } catch (e: IOException) {
+                // A title that is gone from the server would block everything queued after it forever
+                if ((e as? AbsHttpException)?.code != 404) return false
             }
             db.pendingProgress().delete(pending.itemId, pending.episodeId, pending.updatedAt)
         }
@@ -260,6 +277,7 @@ class Repository(
             return
         }
         db.pendingProgress().delete(itemId, episodeId.orEmpty(), Long.MAX_VALUE)
+        localChanges[key] = LocalChange(clock(), null)
         _progress.update { it - key }
         expire(CONTINUE_KEY)
         expire(ME_KEY)
@@ -289,60 +307,69 @@ class Repository(
         memory.evictAll()
         db.cache().clear()
         db.pendingProgress().clear()
+        localChanges.clear()
         _progress.value = emptyMap()
         _bookmarks.value = emptyList()
     }
 
-    /**
-     * Returns the cached value right away when there is one, even an outdated one, and refreshes outdated values in
-     * the background. [changes] tells when a refresh brought something new. Only without a cached value, or with
-     * [wait], the server is asked first.
-     */
-    /**
-     * Returns the cached value right away when there is one, even an outdated one, and refreshes outdated values in
-     * the background. [changes] tells when a refresh brought something new. Only without a cached value, or with
-     * [wait], the server is asked first.
-     */
     private suspend inline fun <reified T> cached(
         key: String,
         maxAge: Duration,
         wait: Boolean = false,
         crossinline fetch: suspend () -> T,
-    ): T {
+    ): T = load(key, maxAge, wait, fetch).value as T
+
+    /**
+     * Returns the cached value right away when there is one, even an outdated one, and refreshes outdated values in
+     * the background. [changes] tells when a refresh brought something new. Only without a cached value, or with
+     * [wait], the server is asked first.
+     */
+    private suspend inline fun <reified T> load(
+        key: String,
+        maxAge: Duration,
+        wait: Boolean,
+        crossinline fetch: suspend () -> T,
+    ): Cached {
         val cached = memory.get(key) ?: db.cache().get(key)?.let { entry ->
             runCatching { Cached(json.decodeFromString<T>(entry.json), entry.json.hashCode(), entry.fetchedAt) }.getOrNull()
                 ?.also { memory.put(key, it) }
         }
-        @Suppress("UNCHECKED_CAST")
-        val cachedValue = cached?.value as T?
-        if (cached != null && clock() - cached.fetchedAt < maxAge.inWholeMilliseconds) return cachedValue as T
+        if (cached != null && clock() - cached.fetchedAt < maxAge.inWholeMilliseconds) return cached
         if (cached != null && !wait) {
             if (refreshing.add(key)) {
                 scope.launch {
                     try {
-                        val updated = store(key, withTimeout(NETWORK_TIMEOUT) { fetch() })
+                        val updated = fetchAndStore(key, fetch)
                         if (updated.hash != cached.hash) _changes.emit(key)
-                    } catch (e: Exception) {
-                        if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
+                    } catch (_: Exception) {
+                        // Stays outdated, the next load tries again
+                        currentCoroutineContext().ensureActive()
                     } finally {
                         refreshing.remove(key)
                     }
                 }
             }
-            return cachedValue as T
+            return cached
         }
         return try {
-            store(key, withTimeout(NETWORK_TIMEOUT) { fetch() }).value as T
-        } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException && e !is kotlinx.coroutines.TimeoutCancellationException) throw e
-            if (cached == null) throw e
-            cachedValue as T
+            fetchAndStore(key, fetch)
+        } catch (e: IOException) {
+            cached ?: throw e
         }
     }
 
-    private suspend inline fun <reified T> store(key: String, value: T): Cached {
+    private suspend inline fun <reified T> fetchAndStore(key: String, crossinline fetch: suspend () -> T): Cached {
+        // The time of the question, anything that changed while waiting may be missing in the answer
+        val askedAt = clock()
+        val value = try {
+            withTimeout(NETWORK_TIMEOUT) { fetch() }
+        } catch (e: TimeoutCancellationException) {
+            // Callers would take it for their own cancellation and stop silently
+            currentCoroutineContext().ensureActive()
+            throw IOException("The server took too long to answer", e)
+        }
         val text = json.encodeToString(value)
-        val entry = Cached(value, text.hashCode(), clock())
+        val entry = Cached(value, text.hashCode(), askedAt)
         memory.put(key, entry)
         db.cache().put(CacheEntry(key, text, entry.fetchedAt))
         return entry
@@ -357,17 +384,6 @@ class Repository(
             metadata = media.metadata.copy(description = null),
             episodes = media.episodes.map { it.copy(description = null, subtitle = null) },
         ),
-    )
-
-    private fun PendingProgress.toMediaProgress() = MediaProgress(
-        libraryItemId = itemId,
-        episodeId = episodeId.ifEmpty { null },
-        duration = duration,
-        progress = if (duration > 0) currentTime / duration else 0.0,
-        currentTime = currentTime,
-        isFinished = isFinished,
-        lastUpdate = updatedAt,
-        finishedAt = if (isFinished) updatedAt else null,
     )
 
     private companion object {

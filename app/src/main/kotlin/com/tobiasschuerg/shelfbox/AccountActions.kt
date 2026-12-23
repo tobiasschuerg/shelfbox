@@ -130,7 +130,9 @@ class AccountActions(private val graph: DataGraph) {
     private suspend fun storeLogin(server: HttpUrl, response: LoginResponse): LoginResult {
         val user = response.user
         val accessToken = user.accessToken ?: user.token ?: return LoginResult.WrongCredentials
-        graph.repository.clear()
+        // After an expired login the same user keeps progress that wasn't sent yet
+        val sameUser = graph.accounts.lastUserId == user.id && graph.accounts.lastServerUrl == server.toString()
+        if (!sameUser) graph.repository.clear()
         graph.accounts.login(
             Account(server, user.id, user.username, response.userDefaultLibraryId),
             accessToken,

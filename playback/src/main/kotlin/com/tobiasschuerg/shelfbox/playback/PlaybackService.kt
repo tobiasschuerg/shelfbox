@@ -30,6 +30,7 @@ import com.tobiasschuerg.shelfbox.api.catching
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -133,9 +134,13 @@ class PlaybackService : MediaLibraryService() {
                 if (mediaItem?.mediaId == mediaId) return
                 mediaId = mediaItem?.mediaId
                 prefetchNextEpisode(MediaId.parse(mediaId.orEmpty()) as? MediaId.Episode)
-                openJoinedCastTitle(mediaId)
+                if (castPlayer.isRemote) openMissingSession()
                 session.setMediaButtonPreferences(mediaButtons())
                 refreshCarLists()
+            }
+
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (isPlaying) openMissingSession()
             }
         })
         // Lists open in the car show finished and downloaded state, refresh them when that changes
@@ -183,19 +188,23 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
+    private var openingSession: Job? = null
+
     /**
-     * A Cast session that already played one of our titles when the app started has no listening session for it,
-     * progress and chapters need one.
+     * Progress and chapters need a listening session. There is none for a title a Cast device already played when the
+     * app started, and none any more for one that ended and is played again.
      */
-    private fun openJoinedCastTitle(mediaId: String?) {
+    private fun openMissingSession() {
+        val mediaId = player.currentMediaItem?.mediaId
         val id = MediaId.parse(mediaId.orEmpty()) as? MediaId.Playable ?: return
-        if (!castPlayer.isRemote || graph.sessions[mediaId] != null) return
-        scope.launch {
+        if (graph.sessions[mediaId] != null) return
+        openingSession?.cancel()
+        openingSession = scope.launch {
             try {
                 graph.sessions.open(id)
                 sync.refresh()
             } catch (e: IOException) {
-                Log.w(TAG, "Opening the cast title $id failed", e)
+                Log.w(TAG, "Opening a session for $id failed", e)
             }
         }
     }

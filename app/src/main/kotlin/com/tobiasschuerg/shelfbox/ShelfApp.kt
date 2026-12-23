@@ -25,11 +25,13 @@ class ShelfApp : Application(), DataGraphOwner, SingletonImageLoader.Factory {
         super.onCreate()
         // Before the playback service and the Cast button use it
         Cast.getSingletonInstance(this).initialize()
-        // Progress that couldn't be sent last time
-        if (dataGraph.accounts.account.value != null) dataGraph.scheduleProgressSync()
         MainScope().launch {
             dataGraph.accounts.account.map { it != null }.distinctUntilChanged().collect { loggedIn ->
-                if (loggedIn) AutoDownloadWorker.schedule(this@ShelfApp)
+                if (loggedIn) {
+                    // Progress that couldn't be sent last time
+                    dataGraph.scheduleProgressSync()
+                    AutoDownloadWorker.schedule(this@ShelfApp)
+                }
             }
         }
     }

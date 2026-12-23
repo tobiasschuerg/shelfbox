@@ -36,6 +36,9 @@ class ProgressSync(
     private var listenedMs = 0L
     private var playingSince = 0L
     private var lastSyncAt = 0L
+
+    /** Position in [current], still known when the player already moved on to another title. */
+    private var lastPosition = 0L
     private var chapterIndex = -1
     private var ticker: Job? = null
 
@@ -103,13 +106,13 @@ class ProgressSync(
         current = next
         listenedMs = 0
         chapterIndex = -1
+        // Otherwise switching again right away would report the position of the title before as this one's
+        lastPosition = if (next != null) player.currentPosition else 0
         if (next != null) {
-            lastPlayed.save(next.id, next.startPositionMs)
+            lastPlayed.save(next.id, lastPosition)
             updateChapter()
         }
     }
-
-    private var lastPosition = 0L
 
     private fun startTicker() {
         ticker?.cancel()

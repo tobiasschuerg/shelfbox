@@ -65,7 +65,15 @@ class AccountStore(context: Context) : AuthStore {
         }
     }
 
-    override fun onAuthLost() = logout()
+    /** Keeps [lastUserId], so progress that wasn't sent yet survives until the same user logs in again. */
+    @Synchronized
+    override fun onAuthLost() {
+        prefs.edit(commit = true) {
+            remove(KEY_ACCESS)
+            remove(KEY_REFRESH)
+        }
+        _account.value = null
+    }
 
     @Synchronized
     fun login(account: Account, accessToken: String, refreshToken: String?) {
@@ -92,11 +100,15 @@ class AccountStore(context: Context) : AuthStore {
 
     /** The last server, prefilled on the login screen. */
     val lastServerUrl: String? get() = prefs.getString(KEY_SERVER, null)
+
+    /** The user whose data is still stored, null after a logout. */
+    val lastUserId: String? get() = prefs.getString(KEY_USER_ID, null)
     val lastUsername: String? get() = prefs.getString(KEY_USERNAME, null)
 
     private fun readAccount(): Account? {
         val server = prefs.getString(KEY_SERVER, null)?.toHttpUrlOrNull() ?: return null
         val userId = prefs.getString(KEY_USER_ID, null) ?: return null
+        if (accessToken == null) return null
         return Account(
             serverUrl = server,
             userId = userId,

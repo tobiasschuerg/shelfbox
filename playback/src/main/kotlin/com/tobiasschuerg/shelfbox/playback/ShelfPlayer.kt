@@ -67,8 +67,11 @@ class ShelfPlayer(
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         if (playWhenReady && !player.playWhenReady) {
-            smartRewind()
-            if (player.playbackState == STATE_ENDED && !continuesAfterEnd()) player.seekTo(0)
+            if (player.playbackState != STATE_ENDED) {
+                smartRewind()
+            } else if (!continuesAfterEnd()) {
+                player.seekTo(0)
+            }
         } else if (!playWhenReady && player.playWhenReady) {
             pausedAt = SystemClock.elapsedRealtime()
         }
