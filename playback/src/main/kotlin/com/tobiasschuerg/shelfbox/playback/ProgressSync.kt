@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import com.tobiasschuerg.shelfbox.api.AbsHttpException
 import com.tobiasschuerg.shelfbox.api.SyncRequest
 import com.tobiasschuerg.shelfbox.data.DataGraph
@@ -44,7 +45,7 @@ class ProgressSync(
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = onItemChanged()
 
-    override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) = onItemChanged()
+    override fun onTimelineChanged(timeline: Timeline, reason: Int) = onItemChanged()
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (isPlaying) {

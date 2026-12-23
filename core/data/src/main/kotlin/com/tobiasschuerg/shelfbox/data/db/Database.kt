@@ -11,7 +11,6 @@ import androidx.room.RoomDatabase
 import androidx.room.Upsert
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
-import kotlinx.coroutines.flow.Flow
 
 /** Raw JSON of an API response, so browsing works offline and a slow car connection shows something right away. */
 @Entity(tableName = "cache", primaryKeys = ["key"])
@@ -86,9 +85,6 @@ interface PendingProgressDao {
 
 @Dao
 interface DownloadDao {
-    @Query("SELECT * FROM download ORDER BY addedAt DESC")
-    fun observeAll(): Flow<List<DownloadEntity>>
-
     @Query("SELECT * FROM download ORDER BY addedAt DESC")
     suspend fun all(): List<DownloadEntity>
 

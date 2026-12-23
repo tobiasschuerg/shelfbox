@@ -46,7 +46,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,10 +62,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.cast.MediaRouteButton
 import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
 import com.tobiasschuerg.shelfbox.R
+import com.tobiasschuerg.shelfbox.api.catching
 import com.tobiasschuerg.shelfbox.data.dataGraph
 import com.tobiasschuerg.shelfbox.playback.MediaId
 import com.tobiasschuerg.shelfbox.playback.PlaybackGraph
@@ -134,7 +135,7 @@ fun CastButton() = MediaRouteButton()
 @Composable
 fun NowPlayingScreen(connection: MediaConnection, onClose: () -> Unit) {
     val context = LocalContext.current
-    val settings by context.dataGraph.settings.playback.collectAsState()
+    val settings by context.dataGraph.settings.playback.collectAsStateWithLifecycle()
     val metadata = connection.metadata
     val session = connection.currentSession
     val chapters = session?.chapters.orEmpty()
@@ -316,7 +317,7 @@ private fun AddBookmarkChip(connection: MediaConnection, book: MediaId.Book, cha
         onClick = {
             val seconds = (connection.positionMs / 1000).toDouble()
             val title = chapterTitle?.takeIf { it.isNotBlank() } ?: formatTime(connection.positionMs)
-            scope.launch { runCatching { context.dataGraph.repository.addBookmark(book.itemId, seconds, title) } }
+            scope.launch { catching { context.dataGraph.repository.addBookmark(book.itemId, seconds, title) } }
         },
         label = { Text(stringResource(R.string.add_bookmark)) },
         leadingIcon = { Icon(Icons.Default.BookmarkAdd, null) },
@@ -328,7 +329,7 @@ private fun Bookmarks(book: MediaId.Book, onSeek: (Long) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = context.dataGraph.repository
-    val all by repository.bookmarks.collectAsState()
+    val all by repository.bookmarks.collectAsStateWithLifecycle()
     LaunchedEffect(book) { repository.refreshProgress() }
     val bookmarks = all.filter { it.libraryItemId == book.itemId }.sortedBy { it.time }
     if (bookmarks.isEmpty()) return
@@ -346,7 +347,7 @@ private fun Bookmarks(book: MediaId.Book, onSeek: (Long) -> Unit) {
             ) {
                 Text(formatTime((bookmark.time * 1000).toLong()), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(min = 72.dp))
                 Text(bookmark.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                IconButton(onClick = { scope.launch { runCatching { repository.deleteBookmark(bookmark) } } }) {
+                IconButton(onClick = { scope.launch { catching { repository.deleteBookmark(bookmark) } } }) {
                     Icon(Icons.Default.Close, stringResource(R.string.delete_bookmark))
                 }
             }

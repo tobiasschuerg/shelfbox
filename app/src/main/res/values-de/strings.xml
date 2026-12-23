@@ -36,7 +36,6 @@
     <string name="sleep_remaining">Pause in %s</string>
     <string name="download">Herunterladen</string>
     <string name="remove_download">Download entfernen</string>
-    <string name="downloading">Lädt %d %%</string>
     <string name="download_failed">Download fehlgeschlagen</string>
     <string name="downloaded">Heruntergeladen</string>
     <string name="mark_finished">Als beendet markieren</string>
@@ -61,7 +60,6 @@
     <string name="settings_account">Konto</string>
     <string name="settings_logged_in_as">%1$s auf %2$s</string>
     <string name="logout">Abmelden</string>
-    <string name="notification_permission">Erlaube Benachrichtigungen, um die Wiedergabe vom Sperrbildschirm zu steuern</string>
     <string name="chapter_of">Kapitel %1$d von %2$d</string>
     <string name="settings_autoplay">Nächste Folge abspielen</string>
     <string name="settings_autoplay_summary">Mit der nächsten ungehörten Folge aus den neuen Folgen weitermachen</string>

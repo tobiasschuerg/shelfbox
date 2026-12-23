@@ -49,7 +49,8 @@ ones were closed without being implemented.
 Notable details:
 
 - `SessionMediaSourceFactory` builds one `ConcatenatingMediaSource2` per title, so all positions are book time.
-- `ShelfPlayer` (a `ForwardingSimpleBasePlayer`) maps next / previous to chapters and applies smart rewind.
+- `ShelfPlayer` (a `ForwardingSimpleBasePlayer`) maps next / previous (steering wheel buttons) to skipping seconds, jumps between
+  chapters and applies smart rewind.
 - `CoverProvider` serves covers as `content://` uris, which is what Android Auto requires, and caches them for offline.
 - Downloads go into the same Media3 cache that streaming reads from, so downloaded and streamed titles share one
   code path.

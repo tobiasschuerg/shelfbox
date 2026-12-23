@@ -9,12 +9,13 @@ import androidx.media3.session.MediaConstants
 import com.tobiasschuerg.shelfbox.api.Library
 import com.tobiasschuerg.shelfbox.api.LibraryItem
 import com.tobiasschuerg.shelfbox.api.PlaybackSession
+import com.tobiasschuerg.shelfbox.api.catching
 import com.tobiasschuerg.shelfbox.data.DataGraph
 import com.tobiasschuerg.shelfbox.data.EpisodeEntry
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -61,7 +62,7 @@ class BrowseTree(
     /** The episodes of [list] in their order, to continue along it. Null for lists that aren't one. */
     suspend fun playlist(list: MediaId): Playlist? {
         if (!isPlaylist(list)) return null
-        val episodes = runCatching { loadChildren(list, DEFAULT_ROOT_TABS) }.getOrNull()
+        val episodes = catching { loadChildren(list, DEFAULT_ROOT_TABS) }.getOrNull()
             ?.mapNotNull { MediaId.parse(it.mediaId) as? MediaId.Episode }
         return episodes?.takeIf { it.isNotEmpty() }?.let { Playlist(list, it) }
     }
@@ -77,7 +78,7 @@ class BrowseTree(
         val folder = parentFolders[played.asString()] ?: return
         if (lastFolder.get()?.first == folder) return
         // Android Auto may show the parent list from its own cache, then the title has to be looked up
-        val (title, artwork) = folderTitles[folder.asString()] ?: (runCatching { titleOf(folder) }.getOrNull() to null)
+        val (title, artwork) = folderTitles[folder.asString()] ?: (catching { titleOf(folder) }.getOrNull() to null)
         if (title == null) return
         lastFolder.save(folder, title, artwork)
         _lastFolderChanged.tryEmit(Unit)
@@ -132,7 +133,7 @@ class BrowseTree(
     suspend fun search(query: String): List<MediaItem> = coroutineScope {
         repo.libraries().map { library ->
             async {
-                runCatching { repo.search(library.id, query) }.getOrNull()?.let { result ->
+                catching { repo.search(library.id, query) }.getOrNull()?.let { result ->
                     result.book.map { book(it.libraryItem) } +
                         result.podcast.map { showFolder(it.libraryItem) } +
                         result.series.map { seriesFolder(library.id, it.series.id, it.series.name, it.books) }
@@ -145,7 +146,7 @@ class BrowseTree(
     suspend fun playableFor(query: String): MediaId.Playable? {
         if (query.isBlank()) return null
         val results = coroutineScope {
-            repo.libraries().map { library -> async { runCatching { repo.search(library.id, query) }.getOrNull() } }.awaitAll()
+            repo.libraries().map { library -> async { catching { repo.search(library.id, query) }.getOrNull() } }.awaitAll()
         }.filterNotNull()
         results.firstNotNullOfOrNull { it.book.firstOrNull() }?.let { return MediaId.Book(it.libraryItem.id) }
         results.firstNotNullOfOrNull { it.series.firstOrNull() }?.let { series ->
@@ -224,7 +225,7 @@ class BrowseTree(
     /** Loads the details of the titles most likely played next, so playback can start without waiting for the server. */
     private fun prefetch(items: List<LibraryItem>) {
         items.take(PREFETCH).forEach { item ->
-            data.scope.launch { runCatching { repo.item(item.id) } }
+            data.scope.launch { catching { repo.item(item.id) } }
         }
     }
 
@@ -240,7 +241,7 @@ class BrowseTree(
     /** The next older unfinished episode in "New episodes" after [finished], or the newest one. */
     suspend fun nextEpisode(finished: MediaId.Episode): MediaId.Episode? {
         // The server leaves finished episodes out of the recent ones, so find the position by date
-        val finishedEpisode = runCatching { repo.item(finished.itemId) }.getOrNull()
+        val finishedEpisode = catching { repo.item(finished.itemId) }.getOrNull()
             ?.media?.episodes?.firstOrNull { it.id == finished.episodeId }
         val finishedDate = finishedEpisode?.let { it.publishedAt ?: it.addedAt }
         val candidates = repo.newEpisodes(hideFinished = true)
@@ -251,14 +252,14 @@ class BrowseTree(
     }
 
     private suspend fun rootTabs(max: Int): List<MediaItem> {
-        val libraries = runCatching { repo.libraries() }.getOrDefault(emptyList())
+        val libraries = catching { repo.libraries() }.getOrDefault(emptyList())
         val tabs = buildList {
-            val inProgress = runCatching { repo.continueListening().size }.getOrDefault(0)
+            val inProgress = catching { repo.continueListening().size }.getOrDefault(0)
             val continueTitle = context.getString(R.string.browse_continue)
             add(items.folder(MediaId.ContinueListening, if (inProgress > 1) "$continueTitle ($inProgress)" else continueTitle))
             if (libraries.any { it.isPodcast }) {
                 // Episodes not started yet, the ones in progress are counted in "Continue"
-                val unplayed = runCatching {
+                val unplayed = catching {
                     repo.newEpisodes(hideFinished = true).count { (repo.progressOf(it.itemId, it.episode.id)?.currentTime ?: 0.0) <= 0.0 }
                 }.getOrDefault(0)
                 val newTitle = context.getString(R.string.browse_new_episodes)

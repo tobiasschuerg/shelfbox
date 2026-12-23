@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.tobiasschuerg.shelfbox.api.MediaProgress
 import com.tobiasschuerg.shelfbox.api.PodcastEpisode
+import com.tobiasschuerg.shelfbox.api.catching
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -57,7 +58,7 @@ class AutoDownloadWorker(context: Context, params: WorkerParameters) : Coroutine
             if (id !in keep && !started) graph.downloads.remove(id)
         }
         keep.forEach { id ->
-            runCatching { graph.downloads.download(id, auto = true) }
+            catching { graph.downloads.download(id, auto = true) }
                 .onFailure { Log.w(TAG, "Downloading $id failed", it) }
         }
         return Result.success()

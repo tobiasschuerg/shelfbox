@@ -3,8 +3,9 @@ package com.tobiasschuerg.shelfbox.playback
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
-import android.text.format.DateFormat as AndroidDateFormat
+import android.text.format.DateFormat
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
@@ -15,6 +16,7 @@ import com.tobiasschuerg.shelfbox.data.EpisodeEntry
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Builds the [MediaItem]s of the browse tree. */
 @OptIn(UnstableApi::class)
@@ -42,7 +44,7 @@ class MediaItems(
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setSubtitle(subtitle)
-            .setArtworkUri(artworkItemId?.let(::coverUri) ?: artworkUri?.let(Uri::parse))
+            .setArtworkUri(artworkItemId?.let(::coverUri) ?: artworkUri?.toUri())
             .setIsBrowsable(true)
             .setIsPlayable(false)
             .setMediaType(mediaType)
@@ -181,10 +183,10 @@ class MediaItems(
     }
 
     /** Building a formatter is slow, and long episode lists need one per row. */
-    private val formatters = java.util.concurrent.ConcurrentHashMap<Pair<Locale, String>, DateTimeFormatter>()
+    private val formatters = ConcurrentHashMap<Pair<Locale, String>, DateTimeFormatter>()
 
     private fun formatter(locale: Locale, skeleton: String): DateTimeFormatter = formatters.getOrPut(locale to skeleton) {
-        DateTimeFormatter.ofPattern(AndroidDateFormat.getBestDateTimePattern(locale, skeleton), locale)
+        DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale)
     }
 
     /** "noch 1 h 12 min", or null when the title hasn't been started or is finished. */
@@ -201,5 +203,4 @@ class MediaItems(
         }
         return context.getString(R.string.time_left, time)
     }
-
 }

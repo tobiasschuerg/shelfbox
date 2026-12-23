@@ -15,7 +15,6 @@
     <string name="browse_group">%1$s – %2$s</string>
     <string name="command_speed">Playback speed</string>
     <string name="command_sleep">Sleep timer</string>
-    <string name="command_sleep_off">Sleep timer off</string>
     <string name="command_bookmark">Bookmark</string>
     <string name="error_bookmark">Couldn\'t save the bookmark</string>
     <string name="command_previous_chapter">Previous chapter</string>

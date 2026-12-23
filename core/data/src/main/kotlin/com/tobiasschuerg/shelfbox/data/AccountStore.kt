@@ -30,10 +30,11 @@ class AccountStore(context: Context) : AuthStore {
     val account: StateFlow<Account?> = _account.asStateFlow()
 
     /** Stable per install, the server groups listening sessions by it. */
-    val deviceId: String
-        get() = prefs.getString(KEY_DEVICE_ID, null) ?: UUID.randomUUID().toString().also { id ->
+    val deviceId: String by lazy {
+        prefs.getString(KEY_DEVICE_ID, null) ?: UUID.randomUUID().toString().also { id ->
             prefs.edit { putString(KEY_DEVICE_ID, id) }
         }
+    }
 
     override val serverUrl: HttpUrl? get() = _account.value?.serverUrl
 

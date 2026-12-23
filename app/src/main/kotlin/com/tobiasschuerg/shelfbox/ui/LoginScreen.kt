@@ -26,7 +26,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobiasschuerg.shelfbox.AccountActions
 import com.tobiasschuerg.shelfbox.LoginResult
 import com.tobiasschuerg.shelfbox.R
@@ -69,8 +69,8 @@ fun LoginScreen() {
     var password by rememberSaveable { mutableStateOf("") }
     var busy by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    val openIdFinishing by AccountActions.openIdFinishing.collectAsState()
-    val openIdOutcome by AccountActions.openIdOutcome.collectAsState()
+    val openIdFinishing by AccountActions.openIdFinishing.collectAsStateWithLifecycle()
+    val openIdOutcome by AccountActions.openIdOutcome.collectAsStateWithLifecycle()
     val shownError = error ?: openIdOutcome?.let { errorMessage(resources, it) }
     val working = busy || openIdFinishing
 

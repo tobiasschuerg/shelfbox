@@ -25,7 +25,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -34,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobiasschuerg.shelfbox.AccountActions
 import com.tobiasschuerg.shelfbox.R
 import com.tobiasschuerg.shelfbox.data.dataGraph
@@ -46,8 +46,8 @@ fun SettingsScreen(onClose: () -> Unit) {
     val context = LocalContext.current
     val graph = context.dataGraph
     val resources = LocalResources.current
-    val settings by graph.settings.playback.collectAsState()
-    val account by graph.accounts.account.collectAsState()
+    val settings by graph.settings.playback.collectAsStateWithLifecycle()
+    val account by graph.accounts.account.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
 
     Scaffold(

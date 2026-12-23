@@ -17,6 +17,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaBrowser
+import androidx.media3.session.MediaController
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionToken
 import com.tobiasschuerg.shelfbox.playback.ListeningSessions
 import com.tobiasschuerg.shelfbox.playback.MediaId
@@ -83,11 +85,11 @@ class MediaConnection(private val context: Context, private val scope: Coroutine
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val connected = MediaBrowser.Builder(context, token)
             .setListener(object : MediaBrowser.Listener {
-                override fun onExtrasChanged(controller: androidx.media3.session.MediaController, extras: Bundle) {
+                override fun onExtrasChanged(controller: MediaController, extras: Bundle) {
                     sleepEndsAt = extras.getLong(PlayerCommands.EXTRA_SLEEP_ENDS_AT, 0).takeIf { it > 0 }
                 }
 
-                override fun onError(controller: androidx.media3.session.MediaController, sessionError: androidx.media3.session.SessionError) {
+                override fun onError(controller: MediaController, sessionError: SessionError) {
                     error = sessionError.message
                 }
             })

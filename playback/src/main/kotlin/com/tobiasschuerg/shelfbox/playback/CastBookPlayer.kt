@@ -6,6 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.cast.Cast
 import androidx.media3.cast.CastPlayer
 import androidx.media3.cast.RemoteCastPlayer
@@ -293,7 +294,7 @@ internal class CastQueue(
             .setTitle(open.session.displayTitle)
             .setArtist(open.session.displayAuthor)
             .setAlbumTitle(open.session.displayAuthor)
-            .setArtworkUri(Uri.parse(api.coverUrl(open.id.itemId, width = COVER_SIZE).toString()))
+            .setArtworkUri(api.coverUrl(open.id.itemId, width = COVER_SIZE).toString().toUri())
             .setMediaType(if (open.id is MediaId.Episode) MediaMetadata.MEDIA_TYPE_PODCAST_EPISODE else MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER)
             .build()
         val files = audioTracks.map { track ->
@@ -353,7 +354,7 @@ internal class CastQueue(
 
     private fun withToken(uri: Uri): Uri {
         val url = uri.toString().toHttpUrlOrNull() ?: return uri
-        return Uri.parse(api.withToken(url).toString())
+        return api.withToken(url).toString().toUri()
     }
 
     /** Moves playback between phone and Cast device when a Cast session starts or ends. */

@@ -1,10 +1,10 @@
 package com.tobiasschuerg.shelfbox.playback
 
 import android.content.Context
-import android.net.Uri
 import android.os.Build
 import android.util.Log
 import androidx.core.content.edit
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.tobiasschuerg.shelfbox.api.Chapter
@@ -110,7 +110,7 @@ class ListeningSessions(
             .build()
         return MediaItem.Builder()
             .setMediaId(open.id.asString())
-            .setUri(Uri.parse("$SCHEME://play/${open.id.asString()}"))
+            .setUri("$SCHEME://play/${open.id.asString()}".toUri())
             .setMediaMetadata(metadata)
             .build()
     }
@@ -182,6 +182,7 @@ class ListeningSessions(
                 audioTracks = tracks,
             )
         }
+
         private const val RESTART_THRESHOLD_SECONDS = 10
         private val SUPPORTED_MIME_TYPES = listOf(
             "audio/flac", "audio/mpeg", "audio/mp4", "audio/ogg", "audio/aac", "audio/x-m4a", "audio/webm", "audio/wav",

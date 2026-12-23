@@ -2,6 +2,7 @@ package com.tobiasschuerg.shelfbox.api
 
 import kotlinx.serialization.json.Json
 import okhttp3.Authenticator
+import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -12,7 +13,7 @@ import java.io.IOException
 
 /** Where the client keeps the server url and tokens. Implementations must be thread safe. */
 interface AuthStore {
-    val serverUrl: okhttp3.HttpUrl?
+    val serverUrl: HttpUrl?
     val accessToken: String?
     val refreshToken: String?
 

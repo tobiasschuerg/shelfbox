@@ -1,5 +1,6 @@
 package com.tobiasschuerg.shelfbox.data
 
+import android.util.LruCache
 import com.tobiasschuerg.shelfbox.api.AbsApi
 import com.tobiasschuerg.shelfbox.api.Author
 import com.tobiasschuerg.shelfbox.api.Bookmark
@@ -21,13 +22,12 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import android.util.LruCache
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration

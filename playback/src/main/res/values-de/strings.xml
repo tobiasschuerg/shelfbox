@@ -15,7 +15,6 @@
     <string name="browse_group">%1$s – %2$s</string>
     <string name="command_speed">Wiedergabegeschwindigkeit</string>
     <string name="command_sleep">Schlaftimer</string>
-    <string name="command_sleep_off">Schlaftimer aus</string>
     <string name="command_bookmark">Lesezeichen</string>
     <string name="error_bookmark">Lesezeichen konnte nicht gespeichert werden</string>
     <string name="command_previous_chapter">Vorheriges Kapitel</string>

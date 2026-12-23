@@ -33,10 +33,10 @@ class Settings(context: Context) {
 
     val playback: StateFlow<PlaybackSettings> = _playback.asStateFlow()
 
+    @Synchronized
     fun update(transform: (PlaybackSettings) -> PlaybackSettings) {
-        val updated = synchronized(this) {
-            transform(_playback.value).also { _playback.value = it }
-        }
+        val updated = transform(_playback.value)
+        _playback.value = updated
         prefs.edit {
             putInt("skip_back", updated.skipBackSeconds)
             putInt("skip_forward", updated.skipForwardSeconds)

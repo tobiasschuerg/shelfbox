@@ -26,6 +26,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.tobiasschuerg.shelfbox.api.catching
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -45,7 +46,8 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
-@OptIn(UnstableApi::class, FlowPreview::class)
+@OptIn(UnstableApi::class)
+@kotlin.OptIn(FlowPreview::class)
 class PlaybackService : MediaLibraryService() {
 
     private val scope = MainScope()
@@ -202,7 +204,7 @@ class PlaybackService : MediaLibraryService() {
     private fun onCastLoadFailed(failures: Int) {
         scope.launch {
             // Asking the server renews an expired token
-            val reachable = runCatching { graph.data.api.me() }.isSuccess
+            val reachable = catching { graph.data.api.me() }.isSuccess
             if (failures == 1 && reachable) {
                 castPlayer.reload()
             } else {
@@ -225,7 +227,7 @@ class PlaybackService : MediaLibraryService() {
         nextEpisode = playing?.let { id ->
             id to scope.async(Dispatchers.Default) {
                 // Its details too, so it starts from the cache when the network is gone
-                findNextEpisode(id)?.also { next -> runCatching { graph.data.repository.item(next.itemId) } }
+                findNextEpisode(id)?.also { next -> catching { graph.data.repository.item(next.itemId) } }
             }
         }
     }
@@ -233,13 +235,13 @@ class PlaybackService : MediaLibraryService() {
     /** The first unfinished episode after [current] in the list it was started from, or in "New episodes". */
     private suspend fun findNextEpisode(current: MediaId.Episode): MediaId.Episode? {
         playlist.get()?.takeIf { current in it }?.let { return it.next(current, ::isFinished) }
-        return runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(current) } }.getOrNull()
+        return catching { withContext(Dispatchers.Default) { tree.nextEpisode(current) } }.getOrNull()
     }
 
     /** The closest unfinished episode before [current], skipping the ones just played to the end. */
     private suspend fun findPreviousEpisode(current: MediaId.Episode): MediaId.Episode? {
         playlist.get()?.takeIf { current in it }?.let { return it.previous(current, ::isFinished) }
-        return runCatching { withContext(Dispatchers.Default) { tree.previousEpisode(current) } }.getOrNull()
+        return catching { withContext(Dispatchers.Default) { tree.previousEpisode(current) } }.getOrNull()
     }
 
     private fun isFinished(id: MediaId.Episode) = graph.data.repository.isFinished(id.itemId, id.episodeId)
@@ -487,7 +489,7 @@ class PlaybackService : MediaLibraryService() {
             browser: MediaSession.ControllerInfo,
             mediaId: String,
         ): ListenableFuture<LibraryResult<MediaItem>> = scope.future(Dispatchers.Default) {
-            val item = MediaId.parse(mediaId)?.let { runCatching { tree.item(it) }.getOrNull() }
+            val item = MediaId.parse(mediaId)?.let { catching { tree.item(it) }.getOrNull() }
             if (item == null) LibraryResult.ofError(SessionError.ERROR_BAD_VALUE) else LibraryResult.ofItem(item, null)
         }
 
@@ -590,7 +592,7 @@ class PlaybackService : MediaLibraryService() {
             if (!lastPlayed.finished && !graph.sessions.isPlayedToEnd(id)) return id
             // Not the ended episode again, also when the list it was started from has nothing left
             return findNextEpisode(id)
-                ?: runCatching { withContext(Dispatchers.Default) { tree.nextEpisode(id) } }.getOrNull()
+                ?: catching { withContext(Dispatchers.Default) { tree.nextEpisode(id) } }.getOrNull()
                 ?: id
         }
 

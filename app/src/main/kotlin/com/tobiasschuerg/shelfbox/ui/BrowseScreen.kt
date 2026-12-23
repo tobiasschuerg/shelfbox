@@ -39,7 +39,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -55,11 +54,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaConstants
 import coil3.compose.AsyncImage
 import com.tobiasschuerg.shelfbox.R
+import com.tobiasschuerg.shelfbox.api.catching
 import com.tobiasschuerg.shelfbox.data.ProgressKey
 import com.tobiasschuerg.shelfbox.data.dataGraph
 import com.tobiasschuerg.shelfbox.playback.AutoDownloadWorker
@@ -89,7 +90,7 @@ fun BrowseScreen(
 
     LaunchedEffect(connection.browser, refreshKey) {
         if (connection.browser == null) return@LaunchedEffect
-        runCatching { connection.children(MediaId.Root.asString()) }
+        catching { connection.children(MediaId.Root.asString()) }
             .onSuccess { tabs = it; tabError = null }
             .onFailure { tabError = it.message }
     }
@@ -170,7 +171,7 @@ private fun MediaList(
     LaunchedEffect(Unit) { context.dataGraph.repository.progress.drop(1).collect { reload++ } }
     LaunchedEffect(parentId, refreshKey, reload, connection.browser) {
         if (connection.browser == null) return@LaunchedEffect
-        runCatching { connection.children(parentId) }
+        catching { connection.children(parentId) }
             .onSuccess { items = it; error = null }
             .onFailure { error = it.message }
     }
@@ -263,7 +264,7 @@ private fun MediaRow(item: MediaItem, isCurrent: Boolean, liveProgress: Float?, 
 @Composable
 private fun DownloadIndicator(id: MediaId.Playable) {
     val context = LocalContext.current
-    val states by PlaybackGraph.get(context).downloads.states.collectAsState()
+    val states by PlaybackGraph.get(context).downloads.states.collectAsStateWithLifecycle()
     when (val state = states[id]) {
         DownloadState.Completed -> Icon(Icons.Default.DownloadDone, stringResource(R.string.downloaded), tint = MaterialTheme.colorScheme.primary)
         is DownloadState.Running -> CircularProgressIndicator(progress = { state.percent }, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -277,7 +278,7 @@ private fun ItemMenu(id: MediaId.Playable, finished: Boolean, started: Boolean, 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val downloads = PlaybackGraph.get(context).downloads
-    val states by downloads.states.collectAsState()
+    val states by downloads.states.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, null) }
@@ -287,7 +288,7 @@ private fun ItemMenu(id: MediaId.Playable, finished: Boolean, started: Boolean, 
                 text = { Text(stringResource(if (downloaded) R.string.remove_download else R.string.download)) },
                 onClick = {
                     open = false
-                    scope.launch { runCatching { if (downloaded) downloads.remove(id) else downloads.download(id) } }
+                    scope.launch { catching { if (downloaded) downloads.remove(id) else downloads.download(id) } }
                 },
             )
             DropdownMenuItem(
@@ -295,7 +296,7 @@ private fun ItemMenu(id: MediaId.Playable, finished: Boolean, started: Boolean, 
                 onClick = {
                     open = false
                     scope.launch {
-                        runCatching { context.dataGraph.repository.markFinished(id.itemId, id.episodeId, !finished) }
+                        catching { context.dataGraph.repository.markFinished(id.itemId, id.episodeId, !finished) }
                         if (!finished && id is MediaId.Episode) AutoDownloadWorker.scheduleAfterPlayed(context)
                         onChanged()
                     }
@@ -307,7 +308,7 @@ private fun ItemMenu(id: MediaId.Playable, finished: Boolean, started: Boolean, 
                     onClick = {
                         open = false
                         scope.launch {
-                            runCatching { context.dataGraph.repository.resetProgress(id.itemId, id.episodeId) }
+                            catching { context.dataGraph.repository.resetProgress(id.itemId, id.episodeId) }
                             onChanged()
                         }
                     },
@@ -322,8 +323,8 @@ private fun DownloadsHeader(onChanged: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val graph = PlaybackGraph.get(context)
-    val states by graph.downloads.states.collectAsState()
-    val progress by context.dataGraph.repository.progress.collectAsState()
+    val states by graph.downloads.states.collectAsStateWithLifecycle()
+    val progress by context.dataGraph.repository.progress.collectAsStateWithLifecycle()
     val bytes = remember(states) { graph.downloadedBytes }
     val played = states.keys.filter { progress[ProgressKey(it.itemId, it.episodeId)]?.isFinished == true }
     Row(
