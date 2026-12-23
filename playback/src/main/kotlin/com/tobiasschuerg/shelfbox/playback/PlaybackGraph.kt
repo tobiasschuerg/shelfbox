@@ -57,6 +57,15 @@ class PlaybackGraph private constructor(context: Context) {
 
     val lastPlayed = LastPlayed(appContext)
 
+    val lastPlaylist = LastPlaylist(appContext)
+
+    /** Forgets what was played last, the next user shouldn't continue there. */
+    fun clearHistory() {
+        lastPlayed.clear()
+        lastPlaylist.save(null)
+        browseTree.clearHistory()
+    }
+
     companion object {
         @Volatile
         private var instance: PlaybackGraph? = null

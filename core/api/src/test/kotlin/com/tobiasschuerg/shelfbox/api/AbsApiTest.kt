@@ -242,4 +242,15 @@ class AbsApiTest {
 
         assertTrue(runCatching { api.libraries() }.exceptionOrNull() is IOException)
     }
+
+    @Test
+    fun `status follows a redirect to where the server really is`() = runTest {
+        server.enqueue(MockResponse(code = 301, headers = headersOf("Location", "/moved/status")))
+        server.enqueue(MockResponse(body = """{"app":"audiobookshelf"}"""))
+
+        val found = api.status(server.url("/abs/"))
+
+        assertEquals(server.url("/moved/"), found.url)
+        assertEquals("audiobookshelf", found.status.app)
+    }
 }

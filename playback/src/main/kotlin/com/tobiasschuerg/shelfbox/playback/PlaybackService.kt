@@ -59,15 +59,14 @@ class PlaybackService : MediaLibraryService() {
     private lateinit var session: MediaLibrarySession
     private lateinit var sync: ProgressSync
     private lateinit var sleepTimer: SleepTimer
-    private lateinit var playlist: LastPlaylist
 
     private val settings get() = graph.data.settings
     private val tree get() = graph.browseTree
+    private val playlist get() = graph.lastPlaylist
 
     override fun onCreate() {
         super.onCreate()
         graph = PlaybackGraph.get(this)
-        playlist = LastPlaylist(this)
         exoPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
                 SessionMediaSourceFactory(graph.sessions, graph.data.api, DefaultMediaSourceFactory(graph.dataSourceFactory)),
@@ -114,9 +113,10 @@ class PlaybackService : MediaLibraryService() {
             .apply { launchIntent()?.let(::setSessionActivity) }
             .build()
 
-        // Keep the car buttons in sync with the speed and the sleep timer
+        // Keep the car buttons in sync with the speed, the skip intervals and the sleep timer
         scope.launch {
-            combine(settings.playback.map { it.speed }.distinctUntilChanged(), sleepTimer.endsAt) { _, endsAt -> endsAt }
+            val shown = settings.playback.map { Triple(it.speed, it.skipBackSeconds, it.skipForwardSeconds) }.distinctUntilChanged()
+            combine(shown, sleepTimer.endsAt) { _, endsAt -> endsAt }
                 .collect { endsAt ->
                     session.setMediaButtonPreferences(mediaButtons())
                     session.sessionExtras = Bundle().apply { if (endsAt != null) putLong(PlayerCommands.EXTRA_SLEEP_ENDS_AT, endsAt) }
@@ -181,7 +181,7 @@ class PlaybackService : MediaLibraryService() {
                 if (userId == null) {
                     player.stop()
                     player.clearMediaItems()
-                    graph.lastPlayed.clear()
+                    graph.clearHistory()
                 }
                 session.notifyChildrenChanged(MediaId.Root.asString(), 0, null)
             }
@@ -413,8 +413,8 @@ class PlaybackService : MediaLibraryService() {
 
     private inner class LibraryCallback : MediaLibrarySession.Callback {
 
-        /** Search results per browser, Android Auto asks for them right after the search. */
-        private val searchResults = ConcurrentHashMap<String, List<MediaItem>>()
+        /** The last query and its results per browser, Android Auto asks for them right after the search. */
+        private val searchResults = ConcurrentHashMap<String, Pair<String, List<MediaItem>>>()
 
         @Volatile
         private var maxRootTabs = BrowseTree.DEFAULT_ROOT_TABS
@@ -508,8 +508,8 @@ class PlaybackService : MediaLibraryService() {
             query: String,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<Void>> = scope.future(Dispatchers.Default) {
-            val results = runCatching { tree.search(query) }.getOrDefault(emptyList())
-            searchResults[browser.packageName] = results
+            val results = catching { tree.search(query) }.getOrDefault(emptyList())
+            searchResults[browser.packageName] = query to results
             session.notifySearchResultChanged(browser, query, results.size, params)
             LibraryResult.ofVoid()
         }
@@ -522,7 +522,7 @@ class PlaybackService : MediaLibraryService() {
             pageSize: Int,
             params: LibraryParams?,
         ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = scope.future(Dispatchers.Default) {
-            val results = searchResults[browser.packageName] ?: runCatching { tree.search(query) }.getOrDefault(emptyList())
+            val results = searchResults[browser.packageName]?.takeIf { it.first == query }?.second ?: catching { tree.search(query) }.getOrDefault(emptyList())
             LibraryResult.ofItemList(results.page(page, pageSize), params)
         }
 

@@ -1,5 +1,6 @@
 package com.tobiasschuerg.shelfbox.ui
 
+import android.content.ActivityNotFoundException
 import android.content.res.Resources
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -59,15 +61,17 @@ fun LoginScreen() {
     val storedServiceToken = graph.accounts.serviceToken
     var showAccess by rememberSaveable { mutableStateOf(storedServiceToken != null) }
     var accessClientId by rememberSaveable { mutableStateOf(storedServiceToken?.clientId.orEmpty()) }
-    var accessClientSecret by rememberSaveable { mutableStateOf(storedServiceToken?.clientSecret.orEmpty()) }
+    // Secrets stay out of the saved instance state, which leaves the process
+    var accessClientSecret by remember { mutableStateOf(storedServiceToken?.clientSecret.orEmpty()) }
 
     // Second step, after the server answered: its url and the login methods it offers
     var connectedServer by rememberSaveable { mutableStateOf<String?>(null) }
     var authMethods by rememberSaveable { mutableStateOf("") }
 
     var username by rememberSaveable { mutableStateOf(graph.accounts.lastUsername.orEmpty()) }
-    var password by rememberSaveable { mutableStateOf("") }
-    var busy by rememberSaveable { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    // Ends together with the request, restoring it would lock the screen
+    var busy by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val openIdFinishing by AccountActions.openIdFinishing.collectAsStateWithLifecycle()
     val openIdOutcome by AccountActions.openIdOutcome.collectAsStateWithLifecycle()
@@ -80,9 +84,14 @@ fun LoginScreen() {
         error = null
         AccountActions.clearOpenIdOutcome()
         scope.launch {
-            val result = AccountActions(graph).action()
+            var result = AccountActions(graph).action()
             when (result) {
-                is LoginResult.OpenIdStarted -> CustomTabsIntent.Builder().build().launchUrl(context, result.url.toUri())
+                is LoginResult.OpenIdStarted -> try {
+                    CustomTabsIntent.Builder().build().launchUrl(context, result.url.toUri())
+                } catch (_: ActivityNotFoundException) {
+                    result = LoginResult.NoBrowser
+                }
+
                 is LoginResult.Connected -> {
                     connectedServer = result.server
                     authMethods = result.authMethods.joinToString(",")
@@ -247,6 +256,7 @@ private fun errorMessage(resources: Resources, result: LoginResult): String? = w
     LoginResult.WrongCredentials -> resources.getString(R.string.login_error_credentials)
     LoginResult.AccessBlocked -> resources.getString(R.string.login_error_access)
     is LoginResult.Unreachable -> resources.getString(R.string.login_error_unreachable, result.reason)
+    LoginResult.NoBrowser -> resources.getString(R.string.login_error_no_browser)
     LoginResult.OpenIdUnavailable -> resources.getString(R.string.login_error_openid_unavailable)
     LoginResult.OpenIdRedirectNotAllowed -> resources.getString(R.string.login_error_openid_redirect, AccountActions.OPENID_REDIRECT_URI)
     LoginResult.OpenIdExpired -> resources.getString(R.string.login_error_openid_expired)

@@ -1,6 +1,5 @@
 package com.tobiasschuerg.shelfbox.ui
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -10,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobiasschuerg.shelfbox.AccountActions
@@ -49,6 +50,7 @@ fun SettingsScreen(onClose: () -> Unit) {
     val settings by graph.settings.playback.collectAsStateWithLifecycle()
     val account by graph.accounts.account.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val seconds = { value: Int -> resources.getString(R.string.settings_seconds, value) }
 
     Scaffold(
         topBar = {
@@ -62,10 +64,10 @@ fun SettingsScreen(onClose: () -> Unit) {
             Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp),
         ) {
             Section(stringResource(R.string.settings_playback))
-            ChoiceRow(stringResource(R.string.settings_skip_back), listOf(5, 10, 15, 30), settings.skipBackSeconds) { value ->
+            ChoiceRow(stringResource(R.string.settings_skip_back), listOf(5, 10, 15, 30), settings.skipBackSeconds, seconds) { value ->
                 graph.settings.update { it.copy(skipBackSeconds = value) }
             }
-            ChoiceRow(stringResource(R.string.settings_skip_forward), listOf(10, 15, 30, 60), settings.skipForwardSeconds) { value ->
+            ChoiceRow(stringResource(R.string.settings_skip_forward), listOf(10, 15, 30, 60), settings.skipForwardSeconds, seconds) { value ->
                 graph.settings.update { it.copy(skipForwardSeconds = value) }
             }
             ChoiceRow(
@@ -138,7 +140,7 @@ private fun ChoiceRow(
     title: String,
     options: List<Int>,
     selected: Int,
-    label: (Int) -> String = { "${it}s" },
+    label: (Int) -> String,
     onSelect: (Int) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
@@ -154,13 +156,13 @@ private fun ChoiceRow(
 @Composable
 private fun SwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }

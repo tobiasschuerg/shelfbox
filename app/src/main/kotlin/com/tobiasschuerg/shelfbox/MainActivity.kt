@@ -22,12 +22,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.tobiasschuerg.shelfbox.data.dataGraph
 import com.tobiasschuerg.shelfbox.ui.BrowseScreen
 import com.tobiasschuerg.shelfbox.ui.LoginScreen
@@ -60,7 +62,8 @@ class MainActivity : ComponentActivity() {
         val uri = intent.data ?: return
         if (uri.scheme + "://" + uri.host != AccountActions.OPENID_REDIRECT_URI) return
         intent.data = null
-        lifecycleScope.launch {
+        // The code only works once, so don't lose the login to a rotation
+        dataGraph.scope.launch {
             AccountActions(dataGraph).finishOpenId(uri.getQueryParameter("code"), uri.getQueryParameter("state"))
         }
     }
@@ -71,12 +74,17 @@ private enum class Screen { Browse, NowPlaying, Settings }
 @Composable
 private fun MainContent() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val connection = remember { MediaConnection(context.applicationContext, scope) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val connection = remember { MediaConnection(context.applicationContext) }
+    // Keeps where a screen was while another one is shown
+    val screenStates = rememberSaveableStateHolder()
     var screen by rememberSaveable { mutableStateOf(Screen.Browse) }
 
     DisposableEffect(connection) { onDispose { connection.release() } }
     LaunchedEffect(connection) { connection.connect() }
+    LaunchedEffect(connection, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { connection.followPosition() }
+    }
 
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
     LaunchedEffect(Unit) {
@@ -85,15 +93,17 @@ private fun MainContent() {
 
     BackHandler(enabled = screen != Screen.Browse) { screen = Screen.Browse }
 
-    when (screen) {
-        Screen.Browse -> BrowseScreen(
-            connection = connection,
-            onOpenSettings = { screen = Screen.Settings },
-            bottomBar = { MiniPlayer(connection, onExpand = { screen = Screen.NowPlaying }) },
-        )
+    screenStates.SaveableStateProvider(screen) {
+        when (screen) {
+            Screen.Browse -> BrowseScreen(
+                connection = connection,
+                onOpenSettings = { screen = Screen.Settings },
+                bottomBar = { MiniPlayer(connection, onExpand = { screen = Screen.NowPlaying }) },
+            )
 
-        Screen.NowPlaying -> NowPlayingScreen(connection, onClose = { screen = Screen.Browse })
-        Screen.Settings -> SettingsScreen(onClose = { screen = Screen.Browse })
+            Screen.NowPlaying -> NowPlayingScreen(connection, onClose = { screen = Screen.Browse })
+            Screen.Settings -> SettingsScreen(onClose = { screen = Screen.Browse })
+        }
     }
 }
 

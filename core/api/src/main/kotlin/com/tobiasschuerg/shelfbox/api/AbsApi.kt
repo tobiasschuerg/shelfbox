@@ -53,8 +53,16 @@ class AbsApi(
     private val serverUrl: HttpUrl
         get() = auth.serverUrl ?: throw NotLoggedInException()
 
-    suspend fun status(server: HttpUrl): ServerStatus =
-        anonymousClient.fetch(Request.Builder().url(server.resolvePath("status")).build()) { decode(it) }
+    /**
+     * Asks [server] who it is. A redirect, usually from http to https, changes the url to use from then on: a login
+     * sent to the old one would be redirected without its body, and later requests without their token.
+     */
+    suspend fun status(server: HttpUrl): FoundServer =
+        anonymousClient.fetch(Request.Builder().url(server.resolvePath("status")).build()) { response ->
+            val answered = response.request.url
+            val url = if (answered.pathSegments.last() == "status") answered.resolve("./") else null
+            FoundServer(url ?: server, decode(response))
+        }
 
     suspend fun login(server: HttpUrl, username: String, password: String): LoginResponse {
         val request = Request.Builder()

@@ -41,10 +41,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +75,11 @@ import kotlinx.coroutines.launch
 
 private data class Entry(val id: String, val title: String)
 
+private val EntriesSaver = listSaver<List<Entry>, String>(
+    save = { entries -> entries.flatMap { listOf(it.id, it.title) } },
+    restore = { saved -> saved.chunked(2) { (id, title) -> Entry(id, title) } },
+)
+
 /**
  * Keys for a list with these ids. A folder can be listed twice, as the "last opened" shortcut and in its usual place,
  * and a lazy list crashes on duplicate keys.
@@ -93,8 +100,9 @@ fun BrowseScreen(
     bottomBar: @Composable () -> Unit,
 ) {
     var tabs by remember { mutableStateOf(connection.lastChildren(MediaId.Root.asString()).orEmpty()) }
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val stack = remember { mutableStateListOf<Entry>() }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var stack by rememberSaveable(stateSaver = EntriesSaver) { mutableStateOf(emptyList()) }
+    val listStates = rememberSaveableStateHolder()
     var refreshKey by remember { mutableIntStateOf(0) }
     var tabError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -107,7 +115,7 @@ fun BrowseScreen(
             .onFailure { tabError = it.message }
     }
 
-    BackHandler(enabled = stack.isNotEmpty()) { stack.removeAt(stack.lastIndex) }
+    BackHandler(enabled = stack.isNotEmpty()) { stack = stack.dropLast(1) }
 
     val current = stack.lastOrNull()
     Scaffold(
@@ -117,7 +125,7 @@ fun BrowseScreen(
                     title = { Text(current?.title ?: stringResource(R.string.app_name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         if (current != null) {
-                            IconButton(onClick = { stack.removeAt(stack.lastIndex) }) {
+                            IconButton(onClick = { stack = stack.dropLast(1) }) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back))
                             }
                         }
@@ -129,7 +137,7 @@ fun BrowseScreen(
                                 context.dataGraph.repository.expireCache()
                                 refreshKey++
                             }
-                        }) { Icon(Icons.Default.Refresh, null) }
+                        }) { Icon(Icons.Default.Refresh, stringResource(R.string.refresh)) }
                         IconButton(onClick = onOpenSettings) { Icon(Icons.Default.Settings, stringResource(R.string.settings)) }
                     },
                 )
@@ -153,13 +161,16 @@ fun BrowseScreen(
             when {
                 tabError != null && tabs.isEmpty() -> ErrorMessage(tabError.orEmpty()) { refreshKey++ }
                 parentId == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                else -> MediaList(
-                    connection = connection,
-                    parentId = parentId,
-                    refreshKey = refreshKey,
-                    onOpen = { item -> stack.add(Entry(item.mediaId, item.mediaMetadata.title.toString())) },
-                    onPlay = { item -> connection.play(item.mediaId) },
-                )
+                // Every list keeps its own scroll position
+                else -> listStates.SaveableStateProvider(parentId) {
+                    MediaList(
+                        connection = connection,
+                        parentId = parentId,
+                        refreshKey = refreshKey,
+                        onOpen = { item -> stack = stack + Entry(item.mediaId, item.mediaMetadata.title.toString()) },
+                        onPlay = { item -> connection.play(item.mediaId) },
+                    )
+                }
             }
         }
     }
@@ -261,7 +272,7 @@ private fun MediaRow(item: MediaItem, isCurrent: Boolean, liveProgress: Float?, 
         if (playable != null) {
             DownloadIndicator(playable)
             if (status == MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_FULLY_PLAYED) {
-                Icon(Icons.Default.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                Icon(Icons.Default.CheckCircle, stringResource(R.string.finished), tint = MaterialTheme.colorScheme.primary)
             }
             ItemMenu(
                 playable,
@@ -294,7 +305,7 @@ private fun ItemMenu(id: MediaId.Playable, finished: Boolean, started: Boolean, 
     val states by downloads.states.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, null) }
+        IconButton(onClick = { open = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more_options)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             val downloaded = states[id] != null && states[id] != DownloadState.None
             DropdownMenuItem(

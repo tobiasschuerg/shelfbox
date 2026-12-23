@@ -228,4 +228,6 @@ class LastFolder(context: Context) {
         putString("title", title)
         putString("artwork", artwork)
     }
+
+    fun clear() = prefs.edit { clear() }
 }

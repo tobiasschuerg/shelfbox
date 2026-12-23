@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonTransformingSerializer
+import okhttp3.HttpUrl
 
 @Serializable
 data class ServerStatus(
@@ -15,6 +16,9 @@ data class ServerStatus(
     val isInit: Boolean = true,
     val authMethods: List<String> = emptyList(),
 )
+
+/** A server that answered, and the url it is really at. */
+data class FoundServer(val url: HttpUrl, val status: ServerStatus)
 
 /** Where to send the browser for an OpenID login, and the server session cookies that go with it. */
 data class OpenIdStart(val authorizationUrl: String, val cookies: String)

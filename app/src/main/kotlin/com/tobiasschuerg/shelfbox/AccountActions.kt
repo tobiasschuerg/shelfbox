@@ -3,21 +3,26 @@ package com.tobiasschuerg.shelfbox
 import com.tobiasschuerg.shelfbox.api.AbsApi
 import com.tobiasschuerg.shelfbox.api.AbsHttpException
 import com.tobiasschuerg.shelfbox.api.AccessBlockedException
+import com.tobiasschuerg.shelfbox.api.FoundServer
 import com.tobiasschuerg.shelfbox.api.LoginResponse
 import com.tobiasschuerg.shelfbox.api.OpenIdStart
-import com.tobiasschuerg.shelfbox.api.ServerStatus
 import com.tobiasschuerg.shelfbox.api.ServiceToken
 import com.tobiasschuerg.shelfbox.api.UnexpectedResponseException
+import com.tobiasschuerg.shelfbox.api.catching
 import com.tobiasschuerg.shelfbox.data.Account
 import com.tobiasschuerg.shelfbox.data.DataGraph
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
+import kotlin.time.Duration.Companion.seconds
 
 sealed interface LoginResult {
     data object Success : LoginResult
@@ -33,6 +38,9 @@ sealed interface LoginResult {
 
     /** The browser has to open [url] to continue, the server sends it back to [AccountActions.OPENID_REDIRECT_URI]. */
     data class OpenIdStarted(val url: String) : LoginResult
+
+    /** There is no browser to open the sign-in page with. */
+    data object NoBrowser : LoginResult
     data object OpenIdUnavailable : LoginResult
 
     /** The server's "Allowed Mobile Redirect URIs" don't include [AccountActions.OPENID_REDIRECT_URI]. */
@@ -112,9 +120,13 @@ class AccountActions(private val graph: DataGraph) {
     }
 
     suspend fun logout() {
-        runCatching { graph.api.logout() }
-        graph.accounts.logout()
-        graph.repository.clear()
+        // Good to have, but logging out also has to work without the server
+        withTimeoutOrNull(LOGOUT_TIMEOUT) { catching { graph.api.logout() } }
+        // The settings screen and its scope go away as soon as the account is gone
+        withContext(NonCancellable) {
+            graph.accounts.logout()
+            graph.repository.clear()
+        }
     }
 
     private suspend fun authenticate(block: suspend () -> LoginResult): LoginResult = try {
@@ -151,13 +163,13 @@ class AccountActions(private val graph: DataGraph) {
     }
 
     /** Without a scheme, try https first and fall back to http, which many home servers use. */
-    private suspend fun findServer(input: String): Pair<HttpUrl, ServerStatus>? {
+    private suspend fun findServer(input: String): FoundServer? {
         val parsed = AbsApi.parseServerUrl(input) ?: return null
         val candidates = if ("://" in input) listOf(parsed) else listOf(parsed.newBuilder().scheme("https").build(), parsed)
         for (candidate in candidates) {
             try {
-                val status = graph.api.status(candidate)
-                if (status.app == null || status.app == "audiobookshelf") return candidate to status
+                val found = graph.api.status(candidate)
+                if (found.status.app == null || found.status.app == "audiobookshelf") return found
             } catch (_: AccessBlockedException) {
                 accessBlocked = true
             } catch (_: UnexpectedResponseException) {
@@ -174,6 +186,8 @@ class AccountActions(private val graph: DataGraph) {
     companion object {
         /** Has to be listed under "Allowed Mobile Redirect URIs" in the server's OpenID settings. */
         const val OPENID_REDIRECT_URI = "shelfbox://oauth"
+
+        private val LOGOUT_TIMEOUT = 5.seconds
 
         /** Lives as long as the process, the browser sign-in in between only takes a minute. */
         private var pendingOpenId: PendingOpenId? = null

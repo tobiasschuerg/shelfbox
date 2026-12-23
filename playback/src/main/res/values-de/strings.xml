@@ -10,7 +10,10 @@
     <string name="browse_collections">Sammlungen</string>
     <string name="browse_titles">Alle Titel</string>
     <string name="browse_recently_added">Neu hinzugefügt</string>
-    <string name="browse_books_count">%d Bücher</string>
+    <plurals name="browse_books_count">
+        <item quantity="one">%d Buch</item>
+        <item quantity="other">%d Bücher</item>
+    </plurals>
     <string name="browse_last_opened">Zuletzt geöffnet</string>
     <string name="browse_group">%1$s – %2$s</string>
     <string name="command_speed">Wiedergabegeschwindigkeit</string>

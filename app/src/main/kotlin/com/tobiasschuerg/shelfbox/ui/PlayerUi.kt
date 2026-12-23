@@ -22,6 +22,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FastForward
+import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Forward30
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -79,6 +81,7 @@ import kotlinx.coroutines.launch
 fun MiniPlayer(connection: MediaConnection, onExpand: () -> Unit) {
     if (!connection.hasItem) return
     val metadata = connection.metadata
+    val settings by LocalContext.current.dataGraph.settings.playback.collectAsStateWithLifecycle()
     Surface(tonalElevation = 3.dp) {
         Column(Modifier.navigationBarsPadding()) {
             val duration = connection.durationMs
@@ -107,7 +110,7 @@ fun MiniPlayer(connection: MediaConnection, onExpand: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { connection.skipBack() }) { Icon(Icons.Default.Replay, null) }
+                IconButton(onClick = { connection.skipBack() }) { Icon(Icons.Default.Replay, stringResource(R.string.skip_back, settings.skipBackSeconds)) }
                 PlayPauseButton(connection)
             }
         }
@@ -124,6 +127,13 @@ private fun PlayPauseButton(connection: MediaConnection, large: Boolean = false)
             else -> Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(size / 2))
         }
     }
+}
+
+/** The icon with the number of seconds on it, where there is one. */
+private fun skipForwardIcon(seconds: Int) = when (seconds) {
+    10 -> Icons.Default.Forward10
+    30 -> Icons.Default.Forward30
+    else -> Icons.Default.FastForward
 }
 
 /** Picks a Cast device to play on, or stops casting. */
@@ -213,7 +223,7 @@ fun NowPlayingScreen(connection: MediaConnection, onClose: () -> Unit) {
                 }
                 PlayPauseButton(connection, large = true)
                 IconButton(onClick = { connection.skipForward() }) {
-                    Icon(Icons.Default.Forward30, stringResource(R.string.skip_forward, settings.skipForwardSeconds), Modifier.size(32.dp))
+                    Icon(skipForwardIcon(settings.skipForwardSeconds), stringResource(R.string.skip_forward, settings.skipForwardSeconds), Modifier.size(32.dp))
                 }
                 IconButton(onClick = { connection.nextChapter() }) { Icon(Icons.Default.SkipNext, stringResource(R.string.next_chapter)) }
             }

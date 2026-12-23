@@ -26,12 +26,8 @@ import com.tobiasschuerg.shelfbox.playback.OpenSession
 import com.tobiasschuerg.shelfbox.playback.PlaybackGraph
 import com.tobiasschuerg.shelfbox.playback.PlaybackService
 import com.tobiasschuerg.shelfbox.playback.PlayerCommands
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 
 /**
  * Connects the phone UI to [PlaybackService], the same way Android Auto does, and mirrors the player state
@@ -39,7 +35,7 @@ import kotlinx.coroutines.launch
  */
 @OptIn(UnstableApi::class)
 @Stable
-class MediaConnection(private val context: Context, private val scope: CoroutineScope) {
+class MediaConnection(private val context: Context) {
 
     var browser: MediaBrowser? by mutableStateOf(null)
         private set
@@ -74,8 +70,6 @@ class MediaConnection(private val context: Context, private val scope: Coroutine
     /** The open session of the current title, with chapters. */
     val currentSession: OpenSession? get() = sessions[mediaId]
 
-    private var ticker: Job? = null
-
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) = update(player)
     }
@@ -99,16 +93,17 @@ class MediaConnection(private val context: Context, private val scope: Coroutine
         browser = connected
         update(connected)
         sleepEndsAt = connected.sessionExtras.getLong(PlayerCommands.EXTRA_SLEEP_ENDS_AT, 0).takeIf { it > 0 }
-        ticker = scope.launch {
-            while (isActive) {
-                positionMs = connected.currentPosition
-                delay(500)
-            }
+    }
+
+    /** Keeps [positionMs] current, the player only reports jumps. Runs until cancelled, only needed while visible. */
+    suspend fun followPosition() {
+        while (true) {
+            browser?.let { positionMs = it.currentPosition }
+            delay(500)
         }
     }
 
     fun release() {
-        ticker?.cancel()
         browser?.removeListener(listener)
         browser?.release()
         browser = null

@@ -11,6 +11,7 @@ import coil3.request.crossfade
 import com.tobiasschuerg.shelfbox.data.DataGraph
 import com.tobiasschuerg.shelfbox.data.DataGraphOwner
 import com.tobiasschuerg.shelfbox.playback.AutoDownloadWorker
+import com.tobiasschuerg.shelfbox.playback.PlaybackGraph
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -26,6 +27,7 @@ class ShelfApp : Application(), DataGraphOwner, SingletonImageLoader.Factory {
         // Before the playback service and the Cast button use it
         Cast.getSingletonInstance(this).initialize()
         MainScope().launch {
+            var wasLoggedIn = false
             dataGraph.accounts.account.map { it != null }.distinctUntilChanged().collect { loggedIn ->
                 if (loggedIn) {
                     // Progress that couldn't be sent last time
@@ -33,7 +35,9 @@ class ShelfApp : Application(), DataGraphOwner, SingletonImageLoader.Factory {
                     AutoDownloadWorker.schedule(this@ShelfApp)
                 } else {
                     AutoDownloadWorker.cancel(this@ShelfApp)
+                    if (wasLoggedIn) PlaybackGraph.get(this@ShelfApp).clearHistory()
                 }
+                wasLoggedIn = loggedIn
             }
         }
     }

@@ -103,7 +103,7 @@ class BrowseTree(
             items.folder(
                 MediaId.Collection(id.libraryId, collection.id),
                 collection.name,
-                subtitle = context.getString(R.string.browse_books_count, collection.books.size),
+                subtitle = booksCount(collection.books.size),
                 artworkItemId = collection.books.firstOrNull()?.id,
             )
         }
@@ -169,6 +169,14 @@ class BrowseTree(
 
     /** The "last opened" shortcut points somewhere else now, lists showing it should reload. */
     val lastFolderChanged: SharedFlow<Unit> = _lastFolderChanged.asSharedFlow()
+
+    fun clearHistory() {
+        lastFolder.clear()
+        folderTitles.clear()
+        parentFolders.clear()
+    }
+
+    private fun booksCount(count: Int) = context.resources.getQuantityString(R.plurals.browse_books_count, count, count)
 
     private suspend fun titleOf(id: MediaId): String? = when (id) {
         is MediaId.LibraryShows -> context.getString(R.string.browse_shows)
@@ -313,7 +321,7 @@ class BrowseTree(
             author.name to items.folder(
                 MediaId.Author(id.libraryId, author.id),
                 author.name,
-                subtitle = author.numBooks?.let { context.getString(R.string.browse_books_count, it) },
+                subtitle = author.numBooks?.let { booksCount(it) },
                 childStyle = GRID,
                 mediaType = MediaMetadata.MEDIA_TYPE_ARTIST,
             )
@@ -341,7 +349,7 @@ class BrowseTree(
     private fun seriesFolder(libraryId: String, seriesId: String, name: String, books: List<LibraryItem>) = items.folder(
         MediaId.Series(libraryId, seriesId),
         name,
-        subtitle = context.getString(R.string.browse_books_count, books.size),
+        subtitle = booksCount(books.size),
         artworkItemId = books.firstOrNull()?.id,
         mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_AUDIO_BOOKS,
     )
