@@ -1,77 +1,96 @@
-# ShelfBox
+<img src="docs/icon.svg" alt="" width="96" align="right">
 
-An Android Auto first client for [Audiobookshelf](https://www.audiobookshelf.org/) ([GitHub](https://github.com/advplyr/audiobookshelf)) servers.
-Unofficial and not affiliated with the Audiobookshelf project.
+# ShelfBox for Audiobookshelf
 
-I was missing some features in Android Auto, such as proper playback, storing progress and automatically playing the
-next episode. I created a few pull requests for the [official app](https://github.com/advplyr/audiobookshelf-app), but its priorities are currently
-elsewhere, so ShelfBox covers them in the meantime. It is ~~built~~ vibecoded from scratch, not a fork of the official app.
+An unofficial, Android Auto first client for [Audiobookshelf](https://www.audiobookshelf.org/), the self-hosted audiobook and podcast server.
+
+I mostly use Audiobookshelf in the car, and needed some features there which the
+[official app](https://github.com/advplyr/audiobookshelf-app) did not provide, such as
+reliable playback and progress, continuing with the next episode on its own, and reaching a server behind Cloudflare Access. I first opened pull requests there
+([#2054](https://github.com/advplyr/audiobookshelf-app/pull/2054), [#2055](https://github.com/advplyr/audiobookshelf-app/pull/2055), [#2056](https://github.com/advplyr/audiobookshelf-app/pull/2056)), but they haven't been reviewed so far, so I started ShelfBox.
+It is ~~built~~ *vibecoded* from scratch, not a fork.
 
 > [!NOTE]
-> ShelfBox is a companion for listening in the car, not a replacement for the official app. It has my opinionated behavior built in.
+> ShelfBox started out for the car, but by now works well as a player on the phone too. Its focus is on listening, not on
+> managing the library, for which I use the web interface. It has my opinionated behavior built in and is not affiliated with
+> the Audiobookshelf project.
 
-## Compared to the [official app](https://github.com/advplyr/audiobookshelf-app)
+<p>
+  <img src="docs/screenshots/car-player.png" alt="Player on the car display with the current chapter and buttons for chapters, speed, sleep timer and bookmarks" width="63%">
+  <img src="docs/screenshots/phone-continue.png" alt="Started titles with their remaining time on the phone" width="16%">
+  <img src="docs/screenshots/phone-player.png" alt="Player on the phone" width="16%">
+</p>
 
-|                                                            | ShelfBox                                                     | Official app                                                  | Upstream                                                                                                                                                                                                                                                                                                                                               |
-| ---------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Platform                                                   | Android, native Kotlin with Media3 and Jetpack Compose       | Android and iOS, Capacitor (Vue) with a native Android player |                                                                                                                                                                                                                                                                                                                                                        |
-| Server behind Cloudflare Access (service token)            | ✅                                                            | ❌                                                             | [#254](https://github.com/advplyr/audiobookshelf-app/issues/254), [PR #1768](https://github.com/advplyr/audiobookshelf-app/pull/1768)                                                                                                                                                                                                                    |
-| **Android Auto**                                           |                                                              |                                                               |                                                                                                                                                                                                                                                                                                                                                        |
-| Unfinished episodes of all podcasts in one tab             | ✅                                                            | ❌                                                             | [#679](https://github.com/advplyr/audiobookshelf-app/issues/679), ⭐ [PR #2055](https://github.com/advplyr/audiobookshelf-app/pull/2055), [~~#1198~~](https://github.com/advplyr/audiobookshelf-app/issues/1198)                                                                                                                                          |
-| Remaining time in *Continue*                               | ✅                                                            | ❌                                                             | ⭐ [PR #2054](https://github.com/advplyr/audiobookshelf-app/pull/2054)                                                                                                                                                                                                                                                                                  |
-| Number of titles in the *Continue* tab                     | ✅                                                            | ❌                                                             |                                                                                                                                                                                                                                                                                                                                                        |
-| Episode dates as today / yesterday / weekday               | ✅                                                            | ❌                                                             |                                                                                                                                                                                                                                                                                                                                                        |
-| Next / previous buttons                                    | Chapter                                                      | Audio file                                                    | [#79](https://github.com/advplyr/audiobookshelf-app/issues/79), [~~#1406~~](https://github.com/advplyr/audiobookshelf-app/issues/1406), [~~#1750~~](https://github.com/advplyr/audiobookshelf-app/issues/1750)                                                                                                                                             |
-| Current chapter shown on the car display                   | ✅                                                            | ❌                                                             | [#489](https://github.com/advplyr/audiobookshelf-app/issues/489), [~~#2050~~](https://github.com/advplyr/audiobookshelf-app/issues/2050)                                                                                                                                                                                                                 |
-| Sleep timer in the car                                     | ✅                                                            | ❌                                                             |                                                                                                                                                                                                                                                                                                                                                        |
-| Bookmark from the car                                      | ✅                                                            | ❌                                                             | [~~#548~~](https://github.com/advplyr/audiobookshelf-app/issues/548), [~~PR #1823~~](https://github.com/advplyr/audiobookshelf-app/pull/1823)                                                                                                                                                                                                              |
-| Continue with the next episode when one ends               | Next unfinished of all podcasts, in the car and on the phone | Same podcast, in the car only                                 | [#473](https://github.com/advplyr/audiobookshelf-app/issues/473), [PR #1880](https://github.com/advplyr/audiobookshelf-app/pull/1880), [~~#323~~](https://github.com/advplyr/audiobookshelf-app/issues/323), [~~#742~~](https://github.com/advplyr/audiobookshelf-app/issues/742)                                                                          |
-| Lists update while open                                    | ✅                                                            | ❌                                                             | [#1491](https://github.com/advplyr/audiobookshelf-app/issues/1491), [#1570](https://github.com/advplyr/audiobookshelf-app/issues/1570), ⭐ [PR #2056](https://github.com/advplyr/audiobookshelf-app/pull/2056), [~~#464~~](https://github.com/advplyr/audiobookshelf-app/issues/464)                                                                      |
-| Shortcut to the folder last played from                    | ✅                                                            | ❌                                                             |                                                                                                                                                                                                                                                                                                                                                        |
-| **Downloads**                                              |                                                              |                                                               |                                                                                                                                                                                                                                                                                                                                                        |
-| Keep the newest unplayed episodes downloaded automatically | ✅                                                            | ❌                                                             | [#613](https://github.com/advplyr/audiobookshelf-app/issues/613), [~~#680~~](https://github.com/advplyr/audiobookshelf-app/issues/680), [~~#1132~~](https://github.com/advplyr/audiobookshelf-app/issues/1132), [~~#1686~~](https://github.com/advplyr/audiobookshelf-app/issues/1686), [~~#1912~~](https://github.com/advplyr/audiobookshelf-app/issues/1912) |
-| Remove played episodes automatically                       | ✅                                                            | ❌                                                             | [#293](https://github.com/advplyr/audiobookshelf-app/issues/293), [PR #2058](https://github.com/advplyr/audiobookshelf-app/pull/2058), [~~#952~~](https://github.com/advplyr/audiobookshelf-app/issues/952), [~~#1031~~](https://github.com/advplyr/audiobookshelf-app/issues/1031), [~~#1300~~](https://github.com/advplyr/audiobookshelf-app/issues/1300)  |
-| Storage limit for automatic downloads                      | ✅                                                            | ❌                                                             |                                                                                                                                                                                                                                                                                                                                                        |
+<sub>Public domain recordings from [LibriVox](https://librivox.org/).</sub>
 
-Only differences are listed, based on the official app as of September 2026 (v0.14.2). *Upstream* links issues and
-pull requests asking for the same in the official app, ⭐ marks my own pull requests, struck through
-ones were closed without being implemented.
+## Features the official app doesn't have
 
-## Architecture
+**In the car**
+- One tab with the unfinished episodes of all podcasts
+- Continues with the next unfinished episode of any podcast when one ends
+- Buttons for chapters, sleep timer and bookmarks
+- Shows the current chapter, and the remaining time of started titles
+- Lists update while they are open
+
+**On the phone**
+- Keeps the newest episodes downloaded and removes them after they were played, within a storage limit
+- Built-in support for servers behind Cloudflare Access, with a service token
+
+See the [full comparison](docs/comparison.md).
+
+## Also included
+
+- Browse, play and download audiobooks and podcasts, in English and German
+- Plays downloads offline and syncs the progress later
+- Next / previous on the steering wheel skip seconds instead of jumping to another title
+- Adjustable playback speed, also in the car
+- Casts to Chromecast and other Cast devices
+- Log in with a password or OpenID, for example through [authentik](https://goauthentik.io/)
+
+## Getting started
+
+You need Android 8.0 or newer and an Audiobookshelf server. There are no releases yet, so build the app yourself with
+JDK 17 or newer and the Android SDK, and install it on a connected phone:
 
 ```
-:core:api   OkHttp + kotlinx.serialization client for the server REST API, token refresh
-:core:data  Account store, settings, Room response cache, progress queue (WorkManager)
-:playback   Media3 MediaLibraryService: browse tree, ExoPlayer, chapters, session sync, downloads, cover provider
-:app        Compose phone UI, talks to the service through a MediaBrowser like Android Auto does
+./gradlew :app:installDebug
 ```
 
-Notable details:
+**Android Auto** hides apps that weren't installed from the Play Store. To show ShelfBox:
+
+1. On the phone, open the Android Auto settings and tap *Version* ten times to enable developer mode.
+2. In the overflow menu, open *Developer settings* and enable *Unknown sources*.
+
+**OpenID** needs `shelfbox://oauth` in the *Allowed Mobile Redirect URIs* of the server's OpenID settings.
+
+**Cloudflare Access** needs a service token that a policy of the Access application allows. The app asks for it when Access
+blocks the login. Cast devices load the files themselves and can't send the token, so casting needs a server address they can reach
+without it.
+
+## Development
+
+```
+:core:api   REST client for the server, token refresh (OkHttp, kotlinx.serialization)
+:core:data  Accounts, settings, response cache (Room), progress queue (WorkManager)
+:playback   Media3 MediaLibraryService: browse tree, player, chapters, sync, downloads, Cast, covers
+:app        Phone UI (Compose), talks to the service through a MediaBrowser like Android Auto does
+```
 
 - `SessionMediaSourceFactory` builds one `ConcatenatingMediaSource2` per title, so all positions are book time.
-- `ShelfPlayer` (a `ForwardingSimpleBasePlayer`) maps next / previous (steering wheel buttons) to skipping seconds, jumps between
-  chapters and applies smart rewind.
-- `CoverProvider` serves covers as `content://` uris, which is what Android Auto requires, and caches them for offline.
-- Downloads go into the same Media3 cache that streaming reads from, so downloaded and streamed titles share one
-  code path.
+- `ShelfPlayer` maps next / previous of media buttons to skipping seconds, jumps between chapters and applies smart rewind.
+- `CoverProvider` serves covers as `content://` uris, which Android Auto requires, and caches them for offline.
+- Downloads go into the same cache that streaming reads from, so both share one code path.
 
-## Building
+Run the tests and lint with `./gradlew test lintDebug`.
+
+To try the app without a car, use the [Desktop Head Unit](https://developer.android.com/training/cars/testing/dhu): choose
+*Start head unit server* in the overflow menu of the Android Auto settings, then run on the computer:
 
 ```
-./gradlew :app:assembleDebug
+adb forward tcp:5277 tcp:5277
+$ANDROID_HOME/extras/google/auto/desktop-head-unit
 ```
-
-## Testing with the Desktop Head Unit
-
-1. On the phone, open Android Auto settings, tap *Version* ten times to enable developer mode.
-2. In the overflow menu, open *Developer settings* and enable *Unknown sources* (needed for apps not installed from Play).
-3. In the overflow menu, choose *Start head unit server*.
-4. On the computer:
-   ```
-   adb forward tcp:5277 tcp:5277
-   $ANDROID_HOME/extras/google/auto/desktop-head-unit
-   ```
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE).
+[GPL-3.0](LICENSE)
