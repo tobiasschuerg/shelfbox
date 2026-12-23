@@ -25,9 +25,8 @@ ksp {
 dependencies {
     api(project(":core:api"))
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core)
     api(libs.room.runtime)
-    implementation(libs.room.ktx)
     ksp(libs.room.compiler)
     implementation(libs.androidx.work.runtime)
 

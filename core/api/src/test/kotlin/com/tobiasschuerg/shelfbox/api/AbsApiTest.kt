@@ -1,9 +1,10 @@
 package com.tobiasschuerg.shelfbox.api
 
 import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import okhttp3.HttpUrl
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
+import okhttp3.Headers.Companion.headersOf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,34 +27,34 @@ class AbsApiTest {
     }
 
     @After
-    fun tearDown() = server.shutdown()
+    fun tearDown() = server.close()
 
     @Test
     fun `adds bearer token and keeps the sub path`() = runTest {
-        server.enqueue(MockResponse().setBody("""{"libraries":[{"id":"b","name":"Books","mediaType":"book","displayOrder":2},{"id":"p","name":"Pods","mediaType":"podcast","displayOrder":1}]}"""))
+        server.enqueue(MockResponse(body = """{"libraries":[{"id":"b","name":"Books","mediaType":"book","displayOrder":2},{"id":"p","name":"Pods","mediaType":"podcast","displayOrder":1}]}"""))
 
         val libraries = api.libraries()
 
         assertEquals(listOf("p", "b"), libraries.map { it.id })
         assertTrue(libraries.first().isPodcast)
         val request = server.takeRequest()
-        assertEquals("/abs/api/libraries", request.path)
-        assertEquals("Bearer old", request.getHeader("Authorization"))
+        assertEquals("/abs/api/libraries", request.target)
+        assertEquals("Bearer old", request.headers["Authorization"])
     }
 
     @Test
     fun `refreshes the access token on 401 and retries`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(401))
-        server.enqueue(MockResponse().setBody("""{"user":{"id":"u","username":"dev","accessToken":"new","refreshToken":"r2"}}"""))
-        server.enqueue(MockResponse().setBody("""{"libraryItems":[]}"""))
+        server.enqueue(MockResponse(code = 401))
+        server.enqueue(MockResponse(body = """{"user":{"id":"u","username":"dev","accessToken":"new","refreshToken":"r2"}}"""))
+        server.enqueue(MockResponse(body = """{"libraryItems":[]}"""))
 
         api.itemsInProgress()
 
-        assertEquals("Bearer old", server.takeRequest().getHeader("Authorization"))
+        assertEquals("Bearer old", server.takeRequest().headers["Authorization"])
         val refresh = server.takeRequest()
-        assertEquals("/abs/auth/refresh", refresh.path)
-        assertEquals("r1", refresh.getHeader("x-refresh-token"))
-        assertEquals("Bearer new", server.takeRequest().getHeader("Authorization"))
+        assertEquals("/abs/auth/refresh", refresh.target)
+        assertEquals("r1", refresh.headers["x-refresh-token"])
+        assertEquals("Bearer new", server.takeRequest().headers["Authorization"])
         assertEquals("new", auth.accessToken)
         assertEquals("r2", auth.refreshToken)
         assertFalse(auth.lost)
@@ -61,8 +62,8 @@ class AbsApiTest {
 
     @Test
     fun `rejected refresh token logs out`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(401))
-        server.enqueue(MockResponse().setResponseCode(401))
+        server.enqueue(MockResponse(code = 401))
+        server.enqueue(MockResponse(code = 401))
 
         runCatching { api.itemsInProgress() }
 
@@ -120,10 +121,14 @@ class AbsApiTest {
     @Test
     fun `openid start returns the provider url and the session cookies without following the redirect`() = runTest {
         server.enqueue(
-            MockResponse().setResponseCode(302)
-                .setHeader("Location", "https://idp.example.com/authorize?state=s1")
-                .addHeader("Set-Cookie", "connect.sid=abc; Path=/; HttpOnly")
-                .addHeader("Set-Cookie", "auth_method=openid-mobile; Max-Age=600; Path=/"),
+            MockResponse(
+                code = 302,
+                headers = headersOf(
+                    "Location", "https://idp.example.com/authorize?state=s1",
+                    "Set-Cookie", "connect.sid=abc; Path=/; HttpOnly",
+                    "Set-Cookie", "auth_method=openid-mobile; Max-Age=600; Path=/",
+                ),
+            ),
         )
 
         val start = api.startOpenId(server.url("/abs/"), "shelfbox://oauth", "s1", "challenge")
@@ -131,18 +136,18 @@ class AbsApiTest {
         assertEquals("https://idp.example.com/authorize?state=s1", start.authorizationUrl)
         assertEquals("connect.sid=abc; auth_method=openid-mobile", start.cookies)
         val request = server.takeRequest()
-        assertEquals("/abs/auth/openid", request.requestUrl!!.encodedPath)
-        assertEquals("shelfbox://oauth", request.requestUrl!!.queryParameter("redirect_uri"))
-        assertEquals("code", request.requestUrl!!.queryParameter("response_type"))
-        assertEquals("challenge", request.requestUrl!!.queryParameter("code_challenge"))
-        assertEquals("S256", request.requestUrl!!.queryParameter("code_challenge_method"))
-        assertEquals("s1", request.requestUrl!!.queryParameter("state"))
+        assertEquals("/abs/auth/openid", request.url.encodedPath)
+        assertEquals("shelfbox://oauth", request.url.queryParameter("redirect_uri"))
+        assertEquals("code", request.url.queryParameter("response_type"))
+        assertEquals("challenge", request.url.queryParameter("code_challenge"))
+        assertEquals("S256", request.url.queryParameter("code_challenge_method"))
+        assertEquals("s1", request.url.queryParameter("state"))
         assertEquals(1, server.requestCount)
     }
 
     @Test
     fun `openid start reports a redirect uri the server does not allow`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(400).setBody("Invalid redirect_uri"))
+        server.enqueue(MockResponse(code = 400, body = "Invalid redirect_uri"))
 
         val error = runCatching { api.startOpenId(server.url("/abs/"), "shelfbox://oauth", "s1", "c") }.exceptionOrNull()
 
@@ -151,52 +156,52 @@ class AbsApiTest {
 
     @Test
     fun `openid finish sends verifier and cookies and reads the login`() = runTest {
-        server.enqueue(MockResponse().setBody("""{"user":{"id":"u1","username":"tobi","accessToken":"a","refreshToken":"r"},"userDefaultLibraryId":"lib"}"""))
+        server.enqueue(MockResponse(body = """{"user":{"id":"u1","username":"tobi","accessToken":"a","refreshToken":"r"},"userDefaultLibraryId":"lib"}"""))
 
         val login = api.finishOpenId(server.url("/abs/"), OpenIdStart("https://idp", "connect.sid=abc"), "code1", "s1", "verifier1")
 
         assertEquals("a", login.user.accessToken)
         assertEquals("r", login.user.refreshToken)
         val request = server.takeRequest()
-        assertEquals("/abs/auth/openid/callback", request.requestUrl!!.encodedPath)
-        assertEquals("code1", request.requestUrl!!.queryParameter("code"))
-        assertEquals("s1", request.requestUrl!!.queryParameter("state"))
-        assertEquals("verifier1", request.requestUrl!!.queryParameter("code_verifier"))
-        assertEquals("connect.sid=abc", request.getHeader("Cookie"))
-        assertEquals("true", request.getHeader("x-return-tokens"))
+        assertEquals("/abs/auth/openid/callback", request.url.encodedPath)
+        assertEquals("code1", request.url.queryParameter("code"))
+        assertEquals("s1", request.url.queryParameter("state"))
+        assertEquals("verifier1", request.url.queryParameter("code_verifier"))
+        assertEquals("connect.sid=abc", request.headers["Cookie"])
+        assertEquals("true", request.headers["x-return-tokens"])
     }
 
     @Test
     fun `sends the service token to the server, also before login and for the refresh`() = runTest {
         auth.serviceToken = ServiceToken(server.hostName, "id1", "secret1")
-        server.enqueue(MockResponse().setBody("""{"app":"audiobookshelf"}"""))
-        server.enqueue(MockResponse().setResponseCode(401))
-        server.enqueue(MockResponse().setBody("""{"user":{"id":"u","username":"dev","accessToken":"new","refreshToken":"r2"}}"""))
-        server.enqueue(MockResponse().setBody("""{"libraryItems":[]}"""))
+        server.enqueue(MockResponse(body = """{"app":"audiobookshelf"}"""))
+        server.enqueue(MockResponse(code = 401))
+        server.enqueue(MockResponse(body = """{"user":{"id":"u","username":"dev","accessToken":"new","refreshToken":"r2"}}"""))
+        server.enqueue(MockResponse(body = """{"libraryItems":[]}"""))
 
         api.status(server.url("/abs/"))
         api.itemsInProgress()
 
         repeat(4) {
             val request = server.takeRequest()
-            assertEquals(request.path, "id1", request.getHeader("CF-Access-Client-Id"))
-            assertEquals(request.path, "secret1", request.getHeader("CF-Access-Client-Secret"))
+            assertEquals(request.target, "id1", request.headers["CF-Access-Client-Id"])
+            assertEquals(request.target, "secret1", request.headers["CF-Access-Client-Secret"])
         }
     }
 
     @Test
     fun `keeps the service token from other hosts`() = runTest {
         auth.serviceToken = ServiceToken("abs.example.com", "id1", "secret1")
-        server.enqueue(MockResponse().setBody("""{"libraries":[]}"""))
+        server.enqueue(MockResponse(body = """{"libraries":[]}"""))
 
         api.libraries()
 
-        assertNull(server.takeRequest().getHeader("CF-Access-Client-Id"))
+        assertNull(server.takeRequest().headers["CF-Access-Client-Id"])
     }
 
     @Test
     fun `reports a redirect to the Cloudflare Access login`() = runTest {
-        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "https://team.cloudflareaccess.com/cdn-cgi/access/login/abs"))
+        server.enqueue(MockResponse(code = 302, headers = headersOf("Location", "https://team.cloudflareaccess.com/cdn-cgi/access/login/abs")))
 
         val error = runCatching { api.status(server.url("/abs/")) }.exceptionOrNull()
 

@@ -21,7 +21,7 @@ dependencies {
     api(project(":core:data"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.guava)
-    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.core)
     api(libs.media3.exoplayer)
     api(libs.media3.session)
     api(libs.media3.cast)
