@@ -86,9 +86,16 @@ private fun MainContent() {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { connection.followPosition() }
     }
 
-    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    // Together, a second request is dropped while the first one is still open
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
     LaunchedEffect(Unit) {
-        if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        val wanted = buildList {
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+            // Asked for at login, but an update from a version that didn't need it skips that
+            val host = context.dataGraph.accounts.serverUrl?.host
+            if (host != null && LocalNetwork.needsPermission(context, host)) add(LocalNetwork.PERMISSION)
+        }
+        if (wanted.isNotEmpty()) permissions.launch(wanted.toTypedArray())
     }
 
     BackHandler(enabled = screen != Screen.Browse) { screen = Screen.Browse }

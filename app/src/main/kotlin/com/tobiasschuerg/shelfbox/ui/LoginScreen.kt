@@ -2,6 +2,8 @@ package com.tobiasschuerg.shelfbox.ui
 
 import android.content.ActivityNotFoundException
 import android.content.res.Resources
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,8 +49,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobiasschuerg.shelfbox.AccountActions
+import com.tobiasschuerg.shelfbox.LocalNetwork
 import com.tobiasschuerg.shelfbox.LoginResult
 import com.tobiasschuerg.shelfbox.R
+import com.tobiasschuerg.shelfbox.api.AbsApi
 import com.tobiasschuerg.shelfbox.data.dataGraph
 import kotlinx.coroutines.launch
 
@@ -109,7 +113,23 @@ fun LoginScreen() {
         }
     }
 
-    fun connect() = run { connect(server, accessClientId, accessClientSecret.text.toString()) }
+    fun connectNow() = run { connect(server, accessClientId, accessClientSecret.text.toString()) }
+
+    val localNetworkPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) connectNow() else error = resources.getString(R.string.login_error_local_network)
+    }
+
+    fun connect() {
+        if (working) return
+        val host = AbsApi.parseServerUrl(server)?.host
+        scope.launch {
+            if (host != null && LocalNetwork.needsPermission(context, host)) {
+                localNetworkPermission.launch(LocalNetwork.PERMISSION)
+            } else {
+                connectNow()
+            }
+        }
+    }
 
     fun submit() = connectedServer?.let { url -> run { login(url, username, password.text.toString()) } }
 

@@ -21,6 +21,7 @@
     <string name="login_access_hint">Nur für einen Server hinter Cloudflare Access, wird mit jeder Anfrage an ihn gesendet</string>
     <string name="login_error_access">Cloudflare Access hat die App blockiert. Prüfe den Service-Token und ob die Richtlinien der Anwendung ihn erlauben.</string>
     <string name="login_disclaimer">ShelfBox ist ein inoffizieller Client für Audiobookshelf-Server.</string>
+    <string name="login_error_local_network">Dieser Server ist in deinem Heimnetz. Erlaube ShelfBox in den App-Einstellungen den Zugriff auf Geräte in der Nähe, um ihn zu erreichen.</string>
     <string name="login_error_no_browser">Kein Browser für die Anmeldung vorhanden</string>
     <string name="refresh">Aktualisieren</string>
     <string name="more_options">Weitere Optionen</string>
