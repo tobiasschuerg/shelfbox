@@ -66,8 +66,9 @@ class AbsApiTest {
         server.enqueue(MockResponse(code = 401))
         server.enqueue(MockResponse(code = 401))
 
-        runCatching { api.itemsInProgress() }
+        val error = runCatching { api.itemsInProgress() }.exceptionOrNull()
 
+        assertEquals(401, (error as AbsHttpException).code)
         assertTrue(auth.lost)
     }
 

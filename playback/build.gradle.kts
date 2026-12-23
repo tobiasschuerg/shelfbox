@@ -5,7 +5,9 @@ plugins {
 
 android {
     namespace = "com.tobiasschuerg.shelfbox.playback"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         minSdk = 26

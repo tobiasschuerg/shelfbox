@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -40,7 +42,6 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
@@ -62,14 +63,14 @@ fun LoginScreen() {
     var showAccess by rememberSaveable { mutableStateOf(storedServiceToken != null) }
     var accessClientId by rememberSaveable { mutableStateOf(storedServiceToken?.clientId.orEmpty()) }
     // Secrets stay out of the saved instance state, which leaves the process
-    var accessClientSecret by remember { mutableStateOf(storedServiceToken?.clientSecret.orEmpty()) }
+    val accessClientSecret = remember { TextFieldState(storedServiceToken?.clientSecret.orEmpty()) }
 
     // Second step, after the server answered: its url and the login methods it offers
     var connectedServer by rememberSaveable { mutableStateOf<String?>(null) }
     var authMethods by rememberSaveable { mutableStateOf("") }
 
     var username by rememberSaveable { mutableStateOf(graph.accounts.lastUsername.orEmpty()) }
-    var password by remember { mutableStateOf("") }
+    val password = remember { TextFieldState() }
     // Ends together with the request, restoring it would lock the screen
     var busy by remember { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
@@ -108,9 +109,9 @@ fun LoginScreen() {
         }
     }
 
-    fun connect() = run { connect(server, accessClientId, accessClientSecret) }
+    fun connect() = run { connect(server, accessClientId, accessClientSecret.text.toString()) }
 
-    fun submit() = connectedServer?.let { url -> run { login(url, username, password) } }
+    fun submit() = connectedServer?.let { url -> run { login(url, username, password.text.toString()) } }
 
     Scaffold { padding ->
         Column(
@@ -151,15 +152,12 @@ fun LoginScreen() {
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Next),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        OutlinedTextField(
-                            value = accessClientSecret,
-                            onValueChange = { accessClientSecret = it },
+                        OutlinedSecureTextField(
+                            state = accessClientSecret,
                             label = { Text(stringResource(R.string.login_access_client_secret)) },
                             supportingText = { Text(stringResource(R.string.login_access_hint)) },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { connect() }),
+                            onKeyboardAction = { connect() },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }
@@ -205,14 +203,11 @@ fun LoginScreen() {
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it },
+                        OutlinedSecureTextField(
+                            state = password,
                             label = { Text(stringResource(R.string.login_password)) },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                            keyboardActions = KeyboardActions(onGo = { submit() }),
+                            onKeyboardAction = { submit() },
                             modifier = Modifier.fillMaxWidth(),
                         )
                     }

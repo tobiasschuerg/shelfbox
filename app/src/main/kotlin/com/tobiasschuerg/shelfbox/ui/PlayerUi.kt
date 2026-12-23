@@ -43,6 +43,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -246,8 +247,10 @@ private fun Seekbar(connection: MediaConnection) {
     val duration = connection.durationMs.coerceAtLeast(1)
     val position = dragging?.let { (it * duration).toLong() } ?: connection.positionMs
     Column(Modifier.fillMaxWidth()) {
+        val slider = remember { SliderState() }
+        slider.value = dragging ?: (connection.positionMs.toFloat() / duration).coerceIn(0f, 1f)
         Slider(
-            value = dragging ?: (connection.positionMs.toFloat() / duration).coerceIn(0f, 1f),
+            state = slider,
             onValueChange = { dragging = it },
             onValueChangeFinished = {
                 dragging?.let { connection.seekTo((it * duration).toLong()) }
