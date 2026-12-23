@@ -12,6 +12,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 class AbsApiTest {
 
@@ -207,5 +208,38 @@ class AbsApiTest {
 
         assertTrue(error.toString(), error is AccessBlockedException)
         assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `a refresh answered by something else keeps the login`() = runTest {
+        server.enqueue(MockResponse(code = 401))
+        server.enqueue(MockResponse(body = "<html>Hotel Wi-Fi</html>"))
+
+        val error = runCatching { api.libraries() }.exceptionOrNull()
+
+        assertEquals(401, (error as AbsHttpException).code)
+        assertEquals("old", auth.accessToken)
+        assertFalse(auth.lost)
+    }
+
+    @Test
+    fun `an answer that isn't from the server is an IOException`() = runTest {
+        server.enqueue(MockResponse(body = "<html>Hotel Wi-Fi</html>"))
+
+        assertTrue(runCatching { api.libraries() }.exceptionOrNull() is UnexpectedResponseException)
+    }
+
+    @Test
+    fun `requests after a logout fail with an IOException`() = runTest {
+        val loggedOut = AbsApi(FakeAuth(null, access = null, refresh = null))
+
+        assertTrue(runCatching { loggedOut.closeSession("s", null) }.exceptionOrNull() is NotLoggedInException)
+    }
+
+    @Test
+    fun `a service token that can't be sent is an IOException`() = runTest {
+        auth.serviceToken = ServiceToken(server.hostName, "id\u2026", "secret")
+
+        assertTrue(runCatching { api.libraries() }.exceptionOrNull() is IOException)
     }
 }

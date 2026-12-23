@@ -43,22 +43,23 @@ internal class ServiceTokenInterceptor(private val auth: AuthStore) : Intercepto
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         val token = auth.serviceToken?.takeIf { it.host == request.url.host }
-        val response = chain.proceed(
-            if (token == null) {
-                request
-            } else {
-                request.newBuilder()
-                    .header(CF_ACCESS_CLIENT_ID, token.clientId)
-                    .header(CF_ACCESS_CLIENT_SECRET, token.clientSecret)
-                    .build()
-            },
-        )
+        val response = chain.proceed(if (token == null) request else request.withServiceToken(token))
         val location = if (response.isRedirect) response.header("Location")?.let(request.url::resolve) else null
         if (location != null && location.host.endsWith(CLOUDFLARE_ACCESS_DOMAIN)) {
             response.close()
             throw AccessBlockedException(request.url.host)
         }
         return response
+    }
+
+    private fun Request.withServiceToken(token: ServiceToken): Request = try {
+        newBuilder()
+            .header(CF_ACCESS_CLIENT_ID, token.clientId)
+            .header(CF_ACCESS_CLIENT_SECRET, token.clientSecret)
+            .build()
+    } catch (e: IllegalArgumentException) {
+        // OkHttp lets anything but an IOException crash the app
+        throw IOException("The service token contains characters that can't be sent", e)
     }
 }
 
@@ -125,6 +126,8 @@ internal class TokenAuthenticator(
             }
         } catch (_: IOException) {
             null // offline, keep the tokens and try again later
+        } catch (_: IllegalArgumentException) {
+            null // not the server's answer, e.g. a captive portal. Would crash the app on OkHttp's thread
         }
     }
 }

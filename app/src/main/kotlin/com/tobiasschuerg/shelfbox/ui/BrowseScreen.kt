@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -72,6 +72,18 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 private data class Entry(val id: String, val title: String)
+
+/**
+ * Keys for a list with these ids. A folder can be listed twice, as the "last opened" shortcut and in its usual place,
+ * and a lazy list crashes on duplicate keys.
+ */
+internal fun uniqueKeys(ids: List<String>): List<String> {
+    val seen = HashMap<String, Int>()
+    return ids.map { id ->
+        val count = seen.merge(id, 1, Int::plus) ?: 1
+        if (count == 1) id else "$id ($count)"
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -176,6 +188,7 @@ private fun MediaList(
             .onFailure { error = it.message }
     }
     val list = items
+    val keys = remember(list) { uniqueKeys(list.orEmpty().map { it.mediaId }) }
     when {
         error != null && list == null -> ErrorMessage(error.orEmpty()) { reload++ }
         list == null -> Box(Modifier.fillMaxSize()) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
@@ -187,7 +200,7 @@ private fun MediaList(
             if (parentId == MediaId.Downloads.asString()) {
                 item(key = "header") { DownloadsHeader(onChanged = { reload++ }) }
             }
-            items(list, key = { it.mediaId }) { item ->
+            itemsIndexed(list, key = { index, _ -> keys[index] }) { _, item ->
                 val isCurrent = MediaId.parse(item.mediaId) == connection.mediaId?.let(MediaId::parse)
                 MediaRow(
                     item = item,

@@ -7,6 +7,7 @@ import com.tobiasschuerg.shelfbox.api.LoginResponse
 import com.tobiasschuerg.shelfbox.api.OpenIdStart
 import com.tobiasschuerg.shelfbox.api.ServerStatus
 import com.tobiasschuerg.shelfbox.api.ServiceToken
+import com.tobiasschuerg.shelfbox.api.UnexpectedResponseException
 import com.tobiasschuerg.shelfbox.data.Account
 import com.tobiasschuerg.shelfbox.data.DataGraph
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -157,10 +158,10 @@ class AccountActions(private val graph: DataGraph) {
                 if (status.app == null || status.app == "audiobookshelf") return candidate to status
             } catch (_: AccessBlockedException) {
                 accessBlocked = true
+            } catch (_: UnexpectedResponseException) {
+                lastError = "Not an Audiobookshelf server"
             } catch (e: IOException) {
                 lastError = e.message ?: e.javaClass.simpleName
-            } catch (e: kotlinx.serialization.SerializationException) {
-                lastError = "Not an Audiobookshelf server"
             }
         }
         return null

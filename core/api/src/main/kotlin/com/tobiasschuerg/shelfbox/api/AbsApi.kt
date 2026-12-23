@@ -20,6 +20,12 @@ import kotlin.coroutines.resumeWithException
 
 class AbsHttpException(val code: Int, message: String) : IOException("HTTP $code: $message")
 
+/** The answer isn't what the server would send, e.g. the login page of a hotel Wi-Fi or a proxy. */
+class UnexpectedResponseException(cause: Throwable) : IOException("Not an Audiobookshelf response", cause)
+
+/** Nobody is logged in, e.g. because of a logout while requests were still going out. */
+class NotLoggedInException : IOException("Not logged in")
+
 /** Thin client for the Audiobookshelf server REST API. */
 class AbsApi(
     private val auth: AuthStore,
@@ -45,7 +51,7 @@ class AbsApi(
         .build()
 
     private val serverUrl: HttpUrl
-        get() = auth.serverUrl ?: throw IllegalStateException("No server configured")
+        get() = auth.serverUrl ?: throw NotLoggedInException()
 
     suspend fun status(server: HttpUrl): ServerStatus =
         anonymousClient.fetch(Request.Builder().url(server.resolvePath("status")).build()) { decode(it) }
@@ -225,7 +231,12 @@ class AbsApi(
 
     private inline fun <reified T> decode(response: Response): T {
         response.requireSuccess()
-        return json.decodeFromString<T>(response.body.string())
+        val text = response.body.string()
+        return try {
+            json.decodeFromString<T>(text)
+        } catch (e: IllegalArgumentException) { // includes SerializationException
+            throw UnexpectedResponseException(e)
+        }
     }
 
     companion object {
