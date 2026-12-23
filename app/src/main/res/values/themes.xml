@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.ShelfBox" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.ShelfBox" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Shown until the first frame, and the accent for system dialogs and Android Auto. The rest is in Theme.kt -->
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:colorPrimary">@color/primary</item>
+        <item name="android:colorAccent">@color/primary</item>
+    </style>
 </resources>

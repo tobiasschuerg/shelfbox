@@ -10,12 +10,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +31,7 @@ import com.tobiasschuerg.shelfbox.ui.MediaConnection
 import com.tobiasschuerg.shelfbox.ui.MiniPlayer
 import com.tobiasschuerg.shelfbox.ui.NowPlayingScreen
 import com.tobiasschuerg.shelfbox.ui.SettingsScreen
+import com.tobiasschuerg.shelfbox.ui.ShelfTheme
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -112,16 +107,4 @@ private fun MainContent() {
             Screen.Settings -> SettingsScreen(onClose = { screen = Screen.Browse })
         }
     }
-}
-
-@Composable
-private fun ShelfTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    val context = LocalContext.current
-    val colors = when {
-        Build.VERSION.SDK_INT >= 31 -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> darkColorScheme()
-        else -> lightColorScheme()
-    }
-    MaterialTheme(colorScheme = colors, content = content)
 }
