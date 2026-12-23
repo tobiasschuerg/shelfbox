@@ -3,16 +3,28 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:translateX="30"
-        android:translateY="30">
-        <!-- headphones -->
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M24,2C12.4,2 3,11.4 3,23v13c0,2.2 1.8,4 4,4h5V25H7v-2c0,-9.4 7.6,-17 17,-17s17,7.6 17,17v2h-5v15h5c2.2,0 4,-1.8 4,-4V23C45,11.4 35.6,2 24,2z" />
-        <!-- book spines -->
-        <path
-            android:fillColor="#F5B841"
-            android:pathData="M17,22h4v22h-4zM22,19h4v25h-4zM27,24h4v20h-4z" />
-    </group>
+    <!-- Also the monochrome layer, so everything that is not drawn has to be transparent -->
+    <!-- shelf -->
+    <path
+        android:fillColor="#FFF6E9"
+        android:fillType="evenOdd"
+        android:pathData="M32.2,71h43.6a2.2,2.2 0 0 1 2.2,2.2v0.1a2.2,2.2 0 0 1 -2.2,2.2h-43.6a2.2,2.2 0 0 1 -2.2,-2.2v-0.1a2.2,2.2 0 0 1 2.2,-2.2z" />
+    <!-- books, the gap below the top of each spine is transparent -->
+    <path
+        android:fillColor="#FFF6E9"
+        android:fillType="evenOdd"
+        android:pathData="M40.5,37h3.4a1.5,1.5 0 0 1 1.5,1.5v2.5h-6.4v-2.5a1.5,1.5 0 0 1 1.5,-1.5zM39,43h6.4v24.5a1.5,1.5 0 0 1 -1.5,1.5h-3.4a1.5,1.5 0 0 1 -1.5,-1.5v-24.5zM65.9,40h3.4a1.5,1.5 0 0 1 1.5,1.5v2.5h-6.4v-2.5a1.5,1.5 0 0 1 1.5,-1.5zM64.4,46h6.4v21.5a1.5,1.5 0 0 1 -1.5,1.5h-3.4a1.5,1.5 0 0 1 -1.5,-1.5v-21.5z" />
+    <path
+        android:fillColor="#FFD166"
+        android:fillType="evenOdd"
+        android:pathData="M32.7,45h3.4a1.5,1.5 0 0 1 1.5,1.5v2.5h-6.4v-2.5a1.5,1.5 0 0 1 1.5,-1.5zM31.2,51h6.4v16.5a1.5,1.5 0 0 1 -1.5,1.5h-3.4a1.5,1.5 0 0 1 -1.5,-1.5v-16.5zM73.7,49h2.4a1.5,1.5 0 0 1 1.5,1.5v2.5h-5.4v-2.5a1.5,1.5 0 0 1 1.5,-1.5zM72.2,55h5.4v12.5a1.5,1.5 0 0 1 -1.5,1.5h-2.4a1.5,1.5 0 0 1 -1.5,-1.5v-12.5z" />
+    <!-- speaker with holes for the tweeter and the woofer -->
+    <path
+        android:fillColor="#FFF6E9"
+        android:fillType="evenOdd"
+        android:pathData="M49.4,30h11a2.5,2.5 0 0 1 2.5,2.5v34a2.5,2.5 0 0 1 -2.5,2.5h-11a2.5,2.5 0 0 1 -2.5,-2.5v-34a2.5,2.5 0 0 1 2.5,-2.5zM51.3,38a3.6,3.6 0 1 0 7.2,0a3.6,3.6 0 1 0 -7.2,0zM48.3,54a6.6,6.6 0 1 0 13.2,0a6.6,6.6 0 1 0 -13.2,0z" />
+    <path
+        android:fillColor="#FFD166"
+        android:fillType="evenOdd"
+        android:pathData="M53.2,38a1.7,1.7 0 1 0 3.4,0a1.7,1.7 0 1 0 -3.4,0zM50.2,54a4.7,4.7 0 1 0 9.4,0a4.7,4.7 0 1 0 -9.4,0zM53.1,54a1.8,1.8 0 1 0 3.6,0a1.8,1.8 0 1 0 -3.6,0z" />
 </vector>
