@@ -5,14 +5,14 @@ Texts, icon and feature graphic are in [fastlane/metadata/android](../fastlane/m
 ## Before the first upload
 
 - [x] Upload key, see [Signing](#signing). Without it the release build is signed with the debug key, which Play rejects.
-- [ ] Check `versionCode` / `versionName`. The release notes are named after the version code (`changelogs/1.txt`).
+- [ ] Check `versionCode` / `versionName`. The release notes are named after the version code (`changelogs/2.txt`).
 - [ ] Test the minified release build: login, OpenID, playback, downloads, Android Auto, Cast.
 - [ ] App access for the Play review: the official Audiobookshelf demo server https://audiobooks.dev, login in the [Audiobookshelf readme](https://github.com/advplyr/audiobookshelf#demo). Its operator offers permanent test accounts for apps, ask for one before the production release.
 - [ ] Phone screenshots from the demo server, which only has public domain titles, 2 to 8 per language, into `<language>/images/phoneScreenshots/`. The long side may be at most 2.3 times the short one. No covers of commercial titles.
 - [ ] Videos for the foreground service declarations.
 - [x] Link to the privacy policy in the app settings, Play requires it there too.
 - [x] App content declarations in the Play Console, as listed below. The foreground service ones follow with the first upload.
-- [ ] README: replace "There are no releases yet" and the *Unknown sources* steps.
+- [ ] README: link to the Play Store and drop the *Unknown sources* steps once the app is public there.
 
 Personal developer accounts created after 13 November 2023 first need a closed test with 12 testers for 14 days in a row.
 

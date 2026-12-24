@@ -1,0 +1,1 @@
+Erste Version: Hörbücher und Podcasts von deinem Audiobookshelf-Server hören, auf dem Handy, in Android Auto und auf Cast-Geräten.

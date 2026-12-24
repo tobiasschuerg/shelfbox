@@ -49,8 +49,10 @@ See the [full comparison](docs/comparison.md).
 
 ## Getting started
 
-You need Android 8.0 or newer and an Audiobookshelf server. There are no releases yet, so build the app yourself with
-JDK 17 or newer and the Android SDK, and install it on a connected phone:
+You need Android 8.0 or newer and an Audiobookshelf server. Download the APK from the
+[latest release](https://github.com/tobiasschuerg/shelfbox/releases/latest) and open it on the phone.
+
+To build the app yourself, you need JDK 17 or newer and the Android SDK. This installs it on a connected phone:
 
 ```
 ./gradlew :app:installDebug
