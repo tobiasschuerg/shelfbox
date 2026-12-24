@@ -54,7 +54,9 @@ class PlaybackService : MediaLibraryService() {
     private val scope = MainScope()
     private lateinit var graph: PlaybackGraph
     private lateinit var exoPlayer: ExoPlayer
-    private lateinit var castPlayer: CastBookPlayer
+
+    /** Null where the app can't cast, see R.bool.cast_enabled. */
+    private var castPlayer: CastBookPlayer? = null
     private lateinit var player: ShelfPlayer
     private lateinit var session: MediaLibrarySession
     private lateinit var sync: ProgressSync
@@ -84,9 +86,11 @@ class PlaybackService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
         exoPlayer.setPlaybackSpeed(settings.playback.value.speed)
-        castPlayer = CastBookPlayer.create(this, exoPlayer, graph.sessions, graph.data.api)
-        castPlayer.onLoadFailed = ::onCastLoadFailed
-        player = ShelfPlayer(castPlayer, graph.sessions, settings)
+        if (resources.getBoolean(R.bool.cast_enabled)) {
+            castPlayer = CastBookPlayer.create(this, exoPlayer, graph.sessions, graph.data.api)
+            castPlayer?.onLoadFailed = ::onCastLoadFailed
+        }
+        player = ShelfPlayer(castPlayer ?: exoPlayer, graph.sessions, settings)
         // Play on an episode that ended without the next one starting tries the next one again
         player.continueAfterEnd = {
             val ended = MediaId.parse(player.currentMediaItem?.mediaId.orEmpty()) as? MediaId.Episode
@@ -134,7 +138,7 @@ class PlaybackService : MediaLibraryService() {
                 if (mediaItem?.mediaId == mediaId) return
                 mediaId = mediaItem?.mediaId
                 prefetchNextEpisode(MediaId.parse(mediaId.orEmpty()) as? MediaId.Episode)
-                if (castPlayer.isRemote) openMissingSession()
+                if (castPlayer?.isRemote == true) openMissingSession()
                 session.setMediaButtonPreferences(mediaButtons())
                 refreshCarLists()
             }
@@ -215,7 +219,7 @@ class PlaybackService : MediaLibraryService() {
             // Asking the server renews an expired token
             val reachable = catching { graph.data.api.me() }.isSuccess
             if (failures == 1 && reachable) {
-                castPlayer.reload()
+                castPlayer?.reload()
             } else {
                 session.sendError(SessionError(SessionError.ERROR_IO, getString(R.string.error_cast)))
             }
@@ -352,7 +356,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun launchIntent(): PendingIntent? {
-        val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return null
+        val intent = packageManager.getLaunchIntentForPackage(packageName)
+            ?: packageManager.getLeanbackLaunchIntentForPackage(packageName) // the TV app has no other launcher entry
+            ?: return null
         return PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 

@@ -21,12 +21,12 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /** App wide singletons, owned by the Application. */
-class DataGraph(context: Context) {
+class DataGraph(context: Context, defaultSettings: PlaybackSettings = PlaybackSettings()) {
 
     private val appContext = context.applicationContext
 
     val accounts = AccountStore(appContext)
-    val settings = Settings(appContext)
+    val settings = Settings(appContext, defaultSettings)
 
     val okHttp: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)

@@ -70,8 +70,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.cast.MediaRouteButton
 import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
-import com.tobiasschuerg.shelfbox.R
 import com.tobiasschuerg.shelfbox.api.catching
+import com.tobiasschuerg.shelfbox.common.R
 import com.tobiasschuerg.shelfbox.data.dataGraph
 import com.tobiasschuerg.shelfbox.playback.MediaId
 import com.tobiasschuerg.shelfbox.playback.PlaybackGraph
@@ -372,12 +372,4 @@ private fun Bookmarks(book: MediaId.Book, onSeek: (Long) -> Unit) {
             }
         }
     }
-}
-
-fun formatTime(ms: Long): String {
-    val totalSeconds = ms / 1000
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
-    val seconds = totalSeconds % 60
-    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(minutes, seconds)
 }

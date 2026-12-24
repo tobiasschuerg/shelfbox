@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The TV app turns this off, the Cast SDK can only send from phones and tablets -->
+    <bool name="cast_enabled">true</bool>
+</resources>

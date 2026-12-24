@@ -34,6 +34,13 @@ Back up the folder, for example in the password manager. If the key gets lost, G
 
 `./gradlew :app:bundleRelease` then writes the signed bundle to `app/build/outputs/bundle/release/`.
 
+## TV app
+
+`:tv` has the same application id as the phone app, so both share one store listing. Version codes are even for the phone and odd for the TV: a release takes the next two, for example 4 for the phone and 5 for the TV. `./gradlew :tv:bundleRelease` writes the bundle to `tv/build/outputs/bundle/release/`.
+
+- [ ] Add the *Android TV* form factor under *Advanced settings*, the bundle goes into its own track.
+- [ ] TV banner (1280 x 720) and at least one TV screenshot. The launcher banner comes from [tv-banner.svg](tv-banner.svg).
+
 ## Store settings
 
 | Field | Value |
@@ -43,7 +50,7 @@ Back up the folder, for example in the password manager. If the key gets lost, G
 | Website | https://github.com/tobiasschuerg/shelfbox |
 | Contact | Same email address as the other apps |
 | Privacy policy | https://github.com/tobiasschuerg/shelfbox/blob/main/docs/privacy.md |
-| Form factors | Add Android Auto |
+| Form factors | Add Android Auto and Android TV |
 
 ## App content
 

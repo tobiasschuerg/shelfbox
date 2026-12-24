@@ -61,8 +61,8 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaConstants
 import coil3.compose.AsyncImage
-import com.tobiasschuerg.shelfbox.R
 import com.tobiasschuerg.shelfbox.api.catching
+import com.tobiasschuerg.shelfbox.common.R
 import com.tobiasschuerg.shelfbox.data.ProgressKey
 import com.tobiasschuerg.shelfbox.data.dataGraph
 import com.tobiasschuerg.shelfbox.playback.AutoDownloadWorker
@@ -79,18 +79,6 @@ private val EntriesSaver = listSaver<List<Entry>, String>(
     save = { entries -> entries.flatMap { listOf(it.id, it.title) } },
     restore = { saved -> saved.chunked(2) { (id, title) -> Entry(id, title) } },
 )
-
-/**
- * Keys for a list with these ids. A folder can be listed twice, as the "last opened" shortcut and in its usual place,
- * and a lazy list crashes on duplicate keys.
- */
-internal fun uniqueKeys(ids: List<String>): List<String> {
-    val seen = HashMap<String, Int>()
-    return ids.map { id ->
-        val count = seen.merge(id, 1, Int::plus) ?: 1
-        if (count == 1) id else "$id ($count)"
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

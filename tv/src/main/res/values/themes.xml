@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown until the first frame, the background of DarkColors. The rest is in TvTheme.kt -->
+    <color name="background">#1A1210</color>
+
+    <style name="Theme.ShelfBox" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>

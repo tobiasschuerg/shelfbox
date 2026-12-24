@@ -1,7 +1,6 @@
 package com.tobiasschuerg.shelfbox.ui
 
 import android.content.ActivityNotFoundException
-import android.content.res.Resources
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
@@ -51,8 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobiasschuerg.shelfbox.AccountActions
 import com.tobiasschuerg.shelfbox.LocalNetwork
 import com.tobiasschuerg.shelfbox.LoginResult
-import com.tobiasschuerg.shelfbox.R
 import com.tobiasschuerg.shelfbox.api.AbsApi
+import com.tobiasschuerg.shelfbox.common.R
 import com.tobiasschuerg.shelfbox.data.dataGraph
 import kotlinx.coroutines.launch
 
@@ -80,7 +79,7 @@ fun LoginScreen() {
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val openIdFinishing by AccountActions.openIdFinishing.collectAsStateWithLifecycle()
     val openIdOutcome by AccountActions.openIdOutcome.collectAsStateWithLifecycle()
-    val shownError = error ?: openIdOutcome?.let { errorMessage(resources, it) }
+    val shownError = error ?: openIdOutcome?.let { loginErrorMessage(resources, it) }
     val working = busy || openIdFinishing
 
     fun run(action: suspend AccountActions.() -> LoginResult) {
@@ -107,7 +106,7 @@ fun LoginScreen() {
                 showAccess = true
                 resources.getString(R.string.login_access_required)
             } else {
-                errorMessage(resources, result)
+                loginErrorMessage(resources, result)
             }
             busy = false
         }
@@ -263,16 +262,4 @@ fun LoginScreen() {
             )
         }
     }
-}
-
-private fun errorMessage(resources: Resources, result: LoginResult): String? = when (result) {
-    LoginResult.Success, is LoginResult.OpenIdStarted, is LoginResult.Connected -> null
-    LoginResult.InvalidUrl -> resources.getString(R.string.login_error_url)
-    LoginResult.WrongCredentials -> resources.getString(R.string.login_error_credentials)
-    LoginResult.AccessBlocked -> resources.getString(R.string.login_error_access)
-    is LoginResult.Unreachable -> resources.getString(R.string.login_error_unreachable, result.reason)
-    LoginResult.NoBrowser -> resources.getString(R.string.login_error_no_browser)
-    LoginResult.OpenIdUnavailable -> resources.getString(R.string.login_error_openid_unavailable)
-    LoginResult.OpenIdRedirectNotAllowed -> resources.getString(R.string.login_error_openid_redirect, AccountActions.OPENID_REDIRECT_URI)
-    LoginResult.OpenIdExpired -> resources.getString(R.string.login_error_openid_expired)
 }

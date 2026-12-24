@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="now_playing">Now playing</string>
+    <string name="login_openid_only">This server only offers OpenID, which doesn\'t work on the TV. Enable password login on the server to use it here.</string>
+    <string name="playback_position">Playback position</string>
+    <string name="bookmarks_hint">Hold OK to delete a bookmark</string>
+    <string name="add_bookmark_here">Bookmark this position</string>
+</resources>

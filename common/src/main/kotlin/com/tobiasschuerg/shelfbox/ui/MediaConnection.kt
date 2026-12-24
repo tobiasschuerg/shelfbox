@@ -30,7 +30,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.guava.await
 
 /**
- * Connects the phone UI to [PlaybackService], the same way Android Auto does, and mirrors the player state
+ * Connects the phone and TV UI to [PlaybackService], the same way Android Auto does, and mirrors the player state
  * into Compose state.
  */
 @OptIn(UnstableApi::class)

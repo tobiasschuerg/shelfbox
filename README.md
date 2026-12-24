@@ -21,6 +21,11 @@ It is ~~built~~ *vibecoded* from scratch, not a fork.
   <img src="docs/screenshots/phone-player.png" alt="Player on the phone" width="16%">
 </p>
 
+<p>
+  <img src="docs/screenshots/tv-library.png" alt="Covers of recently added books on the TV" width="49%">
+  <img src="docs/screenshots/tv-player.png" alt="Player on the TV" width="49%">
+</p>
+
 <sub>Public domain recordings from [LibriVox](https://librivox.org/).</sub>
 
 ## Features the official app doesn't have
@@ -35,6 +40,10 @@ It is ~~built~~ *vibecoded* from scratch, not a fork.
 **On the phone**
 - Keeps the newest episodes downloaded and removes them after they were played, within a storage limit
 - Built-in support for servers behind Cloudflare Access, with a service token
+
+**On the TV**
+- An app of its own for Android TV and Google TV, made for the remote control
+- Browse, play, sleep timer, speed and bookmarks. It only streams, and has no OpenID login because TVs have no browser
 
 See the [full comparison](docs/comparison.md).
 
@@ -58,6 +67,8 @@ To build the app yourself, you need JDK 17 or newer and the Android SDK. This in
 ./gradlew :app:installDebug
 ```
 
+The TV app is `:tv:installDebug`, on a TV or an emulator connected with `adb`.
+
 **Android Auto** hides apps that weren't installed from the Play Store. To show ShelfBox:
 
 1. On the phone, open the Android Auto settings and tap *Version* ten times to enable developer mode.
@@ -75,7 +86,9 @@ without it.
 :core:api   REST client for the server, token refresh (OkHttp, kotlinx.serialization)
 :core:data  Accounts, settings, response cache (Room), progress queue (WorkManager)
 :playback   Media3 MediaLibraryService: browse tree, player, chapters, sync, downloads, Cast, covers
+:common     Shared by the phone and TV app: login, connection to the service, colors, texts
 :app        Phone UI (Compose), talks to the service through a MediaBrowser like Android Auto does
+:tv         TV UI (Compose for TV), without Cast and downloads
 ```
 
 - `SessionMediaSourceFactory` builds one `ConcatenatingMediaSource2` per title, so all positions are book time.

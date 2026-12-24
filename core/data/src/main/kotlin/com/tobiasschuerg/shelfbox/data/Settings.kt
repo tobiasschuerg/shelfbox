@@ -26,7 +26,8 @@ data class PlaybackSettings(
     val autoplayNextEpisode: Boolean = true,
 )
 
-class Settings(context: Context) {
+/** [defaults] apply until the user changes something. */
+class Settings(context: Context, private val defaults: PlaybackSettings = PlaybackSettings()) {
 
     private val prefs: SharedPreferences = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val _playback = MutableStateFlow(read())
@@ -52,7 +53,6 @@ class Settings(context: Context) {
     }
 
     private fun read(): PlaybackSettings {
-        val defaults = PlaybackSettings()
         return PlaybackSettings(
             skipBackSeconds = prefs.getInt("skip_back", defaults.skipBackSeconds),
             skipForwardSeconds = prefs.getInt("skip_forward", defaults.skipForwardSeconds),

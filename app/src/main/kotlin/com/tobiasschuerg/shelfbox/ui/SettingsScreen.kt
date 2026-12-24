@@ -38,7 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobiasschuerg.shelfbox.AccountActions
-import com.tobiasschuerg.shelfbox.R
+import com.tobiasschuerg.shelfbox.common.R
 import com.tobiasschuerg.shelfbox.data.dataGraph
 import com.tobiasschuerg.shelfbox.playback.AutoDownloadWorker
 import kotlinx.coroutines.launch

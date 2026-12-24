@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="now_playing">Aktuelle Wiedergabe</string>
+    <string name="login_openid_only">Dieser Server bietet nur OpenID an, das auf dem Fernseher nicht funktioniert. Aktiviere auf dem Server die Anmeldung mit Passwort, um ihn hier zu nutzen.</string>
+    <string name="playback_position">Wiedergabeposition</string>
+    <string name="bookmarks_hint">Zum Löschen eines Lesezeichens OK gedrückt halten</string>
+    <string name="add_bookmark_here">Lesezeichen an dieser Stelle setzen</string>
+</resources>

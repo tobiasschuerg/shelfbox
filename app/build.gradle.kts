@@ -20,7 +20,7 @@ android {
         applicationId = "com.tobiasschuerg.shelfbox"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
+        versionCode = 2 // even, the odd ones are for the TV app
         versionName = "1.0.0"
     }
 
@@ -60,7 +60,7 @@ android {
 }
 
 dependencies {
-    implementation(project(":playback"))
+    implementation(project(":common"))
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.guava)
