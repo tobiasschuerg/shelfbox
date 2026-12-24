@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.Context
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.app.NotificationCompat
 import androidx.core.net.toUri
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.offline.Download
@@ -43,6 +44,20 @@ sealed interface DownloadState {
 
 data class DownloadedTitle(val session: PlaybackSession, val title: String, val author: String?)
 
+/** What the notification needs to know about a title, [tracks] is the number of files it consists of. */
+class DownloadInfo(val title: String, val tracks: Int)
+
+/**
+ * Progress of a whole title in percent. [unfinished] has the progress of its files that aren't completed yet. All
+ * files count the same, their sizes aren't known before they start.
+ */
+internal fun titleProgress(unfinished: List<Float>, tracks: Int): Int {
+    val total = maxOf(tracks, unfinished.size)
+    if (total == 0) return 0
+    val completed = total - unfinished.size
+    return ((completed * 100 + unfinished.sumOf { it.coerceIn(0f, 100f).toDouble() }) / total).toInt()
+}
+
 /**
  * Downloads all audio tracks of a book or episode into the same cache streaming reads from, so a downloaded
  * title plays through the exact same code path, with or without network.
@@ -59,6 +74,11 @@ class Downloads(
     private val _states = MutableStateFlow<Map<MediaId.Playable, DownloadState>>(emptyMap())
 
     val states: StateFlow<Map<MediaId.Playable, DownloadState>> = _states.asStateFlow()
+
+    /** By the data of the download requests, for the notification. */
+    @Volatile
+    var infos: Map<String, DownloadInfo> = emptyMap()
+        private set
 
     private val loaded = CompletableDeferred<Unit>()
 
@@ -209,7 +229,12 @@ class Downloads(
                 }
             }
         }
-        _states.value = dao.all().associate { entity ->
+        val entities = dao.all()
+        infos = entities.associate { entity ->
+            val key = MediaId.playable(entity.itemId, entity.episodeId.ifEmpty { null }).asString()
+            key to DownloadInfo(entity.title, downloads[key].orEmpty().size)
+        }
+        _states.value = entities.associate { entity ->
             val id = MediaId.playable(entity.itemId, entity.episodeId.ifEmpty { null })
             val tracks = downloads[id.asString()].orEmpty()
             id to when {
@@ -261,15 +286,24 @@ class ShelfDownloadService : DownloadService(
 
     override fun getScheduler(): Scheduler? = null
 
-    override fun getForegroundNotification(downloads: List<Download>, notMetRequirements: Int): Notification =
-        notifications.buildProgressNotification(
-            this,
-            R.drawable.ic_notification,
-            null,
-            getString(R.string.download_progress),
-            downloads,
-            notMetRequirements,
-        )
+    override fun getForegroundNotification(downloads: List<Download>, notMetRequirements: Int): Notification {
+        val byTitle = downloads.filter { it.state != Download.STATE_REMOVING }.groupBy { String(it.request.data) }
+        val current = byTitle.entries.firstOrNull { (_, tracks) -> tracks.any { it.state == Download.STATE_DOWNLOADING } }
+            // Waiting for the network or removing
+            ?: return notifications.buildProgressNotification(this, R.drawable.ic_notification, null, null, downloads, notMetRequirements)
+        val info = PlaybackGraph.get(this).downloads.infos[current.key]
+        val more = byTitle.size - 1
+        val status = getString(R.string.download_progress)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(info?.title?.ifEmpty { null } ?: status)
+            .setContentText(if (more > 0) resources.getQuantityString(R.plurals.download_progress_more, more, more) else status)
+            .setProgress(100, titleProgress(current.value.map { it.percentDownloaded }, info?.tracks ?: 0), false)
+            .setOngoing(true)
+            .setShowWhen(false)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .build()
+    }
 
     private companion object {
         const val NOTIFICATION_ID = 2

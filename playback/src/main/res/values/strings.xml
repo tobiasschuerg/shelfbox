@@ -35,6 +35,10 @@
     <string name="error_open_app">Open app</string>
     <string name="download_channel">Downloads</string>
     <string name="download_progress">Downloading</string>
+    <plurals name="download_progress_more">
+        <item quantity="one">Downloading, %d more title</item>
+        <item quantity="other">Downloading, %d more titles</item>
+    </plurals>
     <string name="duration_hours_minutes">%1$d h %2$d min</string>
     <string name="duration_minutes">%d min</string>
     <string name="date_today">Today</string>
