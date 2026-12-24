@@ -40,6 +40,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -123,7 +124,12 @@ private fun PlayPauseButton(connection: MediaConnection, large: Boolean = false)
     val size = if (large) 72.dp else 40.dp
     FilledIconButton(onClick = connection::togglePlay, modifier = Modifier.size(size)) {
         when {
-            connection.isBuffering && !connection.isPlaying -> CircularProgressIndicator(Modifier.size(size / 2), strokeWidth = 2.dp)
+            connection.isBuffering && !connection.isPlaying -> CircularProgressIndicator(
+                Modifier.size(size / 2),
+                // The default is the color of the button itself
+                color = LocalContentColor.current,
+                strokeWidth = 2.dp,
+            )
             connection.isPlaying -> Icon(Icons.Default.Pause, stringResource(R.string.pause), Modifier.size(size / 2))
             else -> Icon(Icons.Default.PlayArrow, stringResource(R.string.play), Modifier.size(size / 2))
         }

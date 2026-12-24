@@ -99,6 +99,10 @@ private fun MainContent() {
         when (screen) {
             Screen.Browse -> BrowseScreen(
                 connection = connection,
+                onPlay = { item ->
+                    connection.play(item)
+                    screen = Screen.NowPlaying
+                },
                 onOpenSettings = { screen = Screen.Settings },
                 bottomBar = { MiniPlayer(connection, onExpand = { screen = Screen.NowPlaying }) },
             )

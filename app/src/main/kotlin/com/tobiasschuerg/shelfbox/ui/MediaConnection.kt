@@ -121,17 +121,20 @@ class MediaConnection(private val context: Context) {
         return result.value.orEmpty().also { lastChildren[parentId] = it }
     }
 
-    fun play(mediaId: String) {
+    fun play(item: MediaItem) {
         val browser = browser ?: return
         error = null
         // List items carry the list they are in, compare the titles
-        if (MediaId.parse(mediaId) == this.mediaId?.let(MediaId::parse)) {
+        if (MediaId.parse(item.mediaId) == mediaId?.let(MediaId::parse)) {
             browser.play()
             return
         }
-        browser.setMediaItem(MediaItem.Builder().setMediaId(mediaId).build())
+        // With the metadata of the list, so title and cover are there while the service opens the session
+        browser.setMediaItem(MediaItem.Builder().setMediaId(item.mediaId).setMediaMetadata(item.mediaMetadata).build())
         browser.prepare()
         browser.play()
+        // The listener is only called later, the player screen would close itself without an item
+        update(browser)
     }
 
     fun togglePlay() {

@@ -96,6 +96,7 @@ internal fun uniqueKeys(ids: List<String>): List<String> {
 @Composable
 fun BrowseScreen(
     connection: MediaConnection,
+    onPlay: (MediaItem) -> Unit,
     onOpenSettings: () -> Unit,
     bottomBar: @Composable () -> Unit,
 ) {
@@ -168,7 +169,7 @@ fun BrowseScreen(
                         parentId = parentId,
                         refreshKey = refreshKey,
                         onOpen = { item -> stack = stack + Entry(item.mediaId, item.mediaMetadata.title.toString()) },
-                        onPlay = { item -> connection.play(item.mediaId) },
+                        onPlay = onPlay,
                     )
                 }
             }
