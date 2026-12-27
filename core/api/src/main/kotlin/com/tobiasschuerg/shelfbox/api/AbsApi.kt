@@ -116,6 +116,15 @@ class AbsApi(
         client.fetch(request) { }
     }
 
+    /** Ends the session of [refreshToken], which isn't the one this client is logged in with. */
+    suspend fun endSession(server: HttpUrl, refreshToken: String) {
+        val request = Request.Builder().url(server.resolvePath("logout"))
+            .header("x-refresh-token", refreshToken)
+            .post(ByteArray(0).toRequestBody())
+            .build()
+        anonymousClient.fetch(request) { it.requireSuccess() }
+    }
+
     suspend fun me(): User = get("api/me")
 
     suspend fun libraries(): List<Library> = get<LibrariesResponse>("api/libraries").libraries.sortedBy { it.displayOrder }

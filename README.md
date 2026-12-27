@@ -45,6 +45,12 @@ It is ~~built~~ *vibecoded* from scratch, not a fork.
 - An app of its own for Android TV and Google TV, made for the remote control
 - Browse, play, sleep timer, speed and bookmarks. It only streams, and has no OpenID login because TVs have no browser
 
+**On the watch**
+- An app of its own for Wear OS, which plays on headphones connected to the watch and doesn't need the phone
+- Downloads for offline listening, over Wi-Fi, and syncs the progress later
+- Chapters, sleep timer, speed and bookmarks, with the volume on the crown
+- Log in from the phone with a password or OpenID, or type the password on the watch
+
 See the [full comparison](docs/comparison.md).
 
 ## Also included
@@ -67,7 +73,9 @@ To build the app yourself, you need JDK 17 or newer and the Android SDK. This in
 ./gradlew :app:installDebug
 ```
 
-The TV app is `:tv:installDebug`, on a TV or an emulator connected with `adb`.
+The TV app is `:tv:installDebug`, on a TV or an emulator connected with `adb`. The watch app is `:wear:installDebug`, for Wear OS 3
+or newer. To log in on the watch from the phone, open *Settings* → *Watch* there. Both apps have to come from the same build, Play
+services only connects apps with the same signature.
 
 **Android Auto** hides apps that weren't installed from the Play Store. To show ShelfBox:
 
@@ -86,9 +94,10 @@ without it.
 :core:api   REST client for the server, token refresh (OkHttp, kotlinx.serialization)
 :core:data  Accounts, settings, response cache (Room), progress queue (WorkManager)
 :playback   Media3 MediaLibraryService: browse tree, player, chapters, sync, downloads, Cast, covers
-:common     Shared by the phone and TV app: login, connection to the service, colors, texts
+:common     Shared by the phone, TV and watch app: login, connection to the service, colors, texts
 :app        Phone UI (Compose), talks to the service through a MediaBrowser like Android Auto does
 :tv         TV UI (Compose for TV), without Cast and downloads
+:wear       Watch UI (Compose for Wear OS), takes its login from the phone, turns on Wi-Fi for downloads
 ```
 
 - `SessionMediaSourceFactory` builds one `ConcatenatingMediaSource2` per title, so all positions are book time.

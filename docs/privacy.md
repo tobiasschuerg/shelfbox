@@ -1,6 +1,6 @@
 # ShelfBox privacy policy
 
-[Deutsche Fassung](#datenschutzerklärung-für-shelfbox) · Last updated: 24 December 2026
+[Deutsche Fassung](#datenschutzerklärung-für-shelfbox) · Last updated: 27 December 2026
 
 This policy covers the Android app **ShelfBox for Audiobookshelf**, developed by Tobias Schürg, Germany. Address and contact: [tobiasschuerg.de/impressum](https://tobiasschuerg.de/impressum/).
 
@@ -21,6 +21,10 @@ Whoever runs the server is responsible for the data on it, including its deletio
 The server address, username, login tokens, settings, cached lists and covers, progress that wasn't sent yet, and your downloads. This data is excluded from Android backups.
 
 Logging out removes the login tokens, cached lists and unsent progress. The server address, username, service token, settings, installation id, covers and downloads stay. Uninstalling the app or clearing its data removes everything.
+
+## Watch
+
+When you log in on the watch from the phone, the phone sends the server address, your username, login tokens made for the watch and, if you use one, the Cloudflare Access service token to ShelfBox on your watch. Your password is not sent to the watch. When you open the settings on the phone, the watch sends back the username and server address it is logged in with, its app version and how much space its downloads use. This uses the connection between phone and watch of Google Play services, which according to Google is encrypted, also when it goes over Google's servers. The watch then talks to your server itself.
 
 ## Casting
 
@@ -45,7 +49,7 @@ You have the rights given by the GDPR, including access, deletion and complaint 
 
 # Datenschutzerklärung für ShelfBox
 
-Stand: 24. Dezember 2026
+Stand: 27. Dezember 2026
 
 Diese Erklärung gilt für die Android-App **ShelfBox für Audiobookshelf**, entwickelt von Tobias Schürg, Deutschland. Anschrift und Kontakt: [tobiasschuerg.de/impressum](https://tobiasschuerg.de/impressum/).
 
@@ -66,6 +70,10 @@ Für die Daten auf dem Server und ihre Löschung ist verantwortlich, wer ihn bet
 Serveradresse, Benutzername, Anmelde-Token, Einstellungen, zwischengespeicherte Listen und Cover, noch nicht gesendeter Fortschritt und deine Downloads. Diese Daten sind von Android-Backups ausgenommen.
 
 Beim Abmelden werden Anmelde-Token, zwischengespeicherte Listen und nicht gesendeter Fortschritt gelöscht. Serveradresse, Benutzername, Service-Token, Einstellungen, Installationskennung, Cover und Downloads bleiben erhalten. Wenn du die App deinstallierst oder ihre Daten löschst, wird alles entfernt.
+
+## Uhr
+
+Meldest du die Uhr über das Handy an, sendet das Handy die Serveradresse, deinen Benutzernamen, eigens für die Uhr erstellte Anmelde-Token und, falls vorhanden, den Service-Token für Cloudflare Access an ShelfBox auf deiner Uhr. Dein Passwort wird nicht an die Uhr gesendet. Öffnest du die Einstellungen auf dem Handy, sendet die Uhr den Benutzernamen und die Serveradresse, mit denen sie angemeldet ist, ihre App-Version und den Speicherplatz ihrer Downloads zurück. Dafür wird die Verbindung zwischen Handy und Uhr der Google Play-Dienste verwendet, die laut Google verschlüsselt ist, auch wenn sie über Server von Google läuft. Danach spricht die Uhr selbst mit deinem Server.
 
 ## Streamen auf Cast-Geräte
 

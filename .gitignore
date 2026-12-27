@@ -79,5 +79,6 @@ $RECYCLE.BIN/
 # Release builds, the APKs and bundles are attached to the Play Store and GitHub releases instead
 app/release/
 tv/release/
+wear/release/
 *.apk
 *.aab

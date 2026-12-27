@@ -238,6 +238,19 @@ class AbsApiTest {
     }
 
     @Test
+    fun `ending another session doesn't touch the own one`() = runTest {
+        server.enqueue(MockResponse(body = "{}"))
+
+        api.endSession(server.url("/abs/"), "watch")
+
+        val request = server.takeRequest()
+        assertEquals("/abs/logout", request.target)
+        assertEquals("watch", request.headers["x-refresh-token"])
+        assertNull(request.headers["Authorization"])
+        assertEquals("r1", auth.refreshToken)
+    }
+
+    @Test
     fun `a service token that can't be sent is an IOException`() = runTest {
         auth.serviceToken = ServiceToken(server.hostName, "id\u2026", "secret")
 

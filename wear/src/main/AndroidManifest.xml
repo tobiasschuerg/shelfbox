@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Keeps this bundle on watches, phones get the one of :app -->
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <!-- Servers in the home network, blocked without it since Android 17 -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Turns on Wi-Fi for downloads, see WifiForDownloads -->
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+
+    <application
+        android:name=".WearApp"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.ShelfBox">
+
+        <!-- Works without the phone app -->
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="true" />
+
+        <activity
+            android:name=".WearActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Play services only lets the same app with the same signature on a paired device send here -->
+        <service
+            android:name=".PhoneService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:path="/shelfbox/login"
+                    android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:path="/shelfbox/status"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+
+        <!-- Android Auto runs on the phone -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            tools:node="remove" />
+    </application>
+</manifest>

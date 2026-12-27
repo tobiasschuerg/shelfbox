@@ -23,6 +23,8 @@ This is a one-sided view: it goes into detail where ShelfBox does better, and on
 | Keep the newest unplayed episodes downloaded automatically | ✅ | ❌ | [#613](https://github.com/advplyr/audiobookshelf-app/issues/613) |
 | Remove played episodes automatically | ✅ | ❌ | [#293](https://github.com/advplyr/audiobookshelf-app/issues/293), [PR #2058](https://github.com/advplyr/audiobookshelf-app/pull/2058) |
 | Storage limit for automatic downloads | ✅ | ❌ |  |
+| **Watch** |  |  |  |
+| Wear OS app with streaming and downloads, works without the phone | ✅ | ❌ |  |
 | **Only in the official app** |  |  |  |
 | Manage the library: add podcasts and episodes, remove episodes from the server, open RSS feeds | ❌ (use the web interface) | ✅ |  |
 | Create and play playlists | ❌ | ✅ |  |

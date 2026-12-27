@@ -1,0 +1,1 @@
+First release for the watch: listen to your audiobooks and podcasts on Wear OS without the phone, streamed or downloaded, with chapters, sleep timer, playback speed and bookmarks.

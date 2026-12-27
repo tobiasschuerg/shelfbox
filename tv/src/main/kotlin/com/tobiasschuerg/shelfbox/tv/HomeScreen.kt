@@ -115,7 +115,7 @@ fun HomeScreen(connection: MediaConnection, onPlay: (MediaItem) -> Unit, onOpenP
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (connection.hasItem) {
-                    DrawerItem(stringResource(R.string.now_playing), Icons.Default.GraphicEq, selected = false, onClick = onOpenPlayer)
+                    DrawerItem(stringResource(CommonR.string.now_playing), Icons.Default.GraphicEq, selected = false, onClick = onOpenPlayer)
                 }
                 Spacer(Modifier.weight(1f))
                 tabs.forEach { tab ->

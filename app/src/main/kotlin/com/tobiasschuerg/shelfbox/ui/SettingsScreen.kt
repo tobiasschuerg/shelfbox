@@ -27,7 +27,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -38,6 +45,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobiasschuerg.shelfbox.AccountActions
+import com.tobiasschuerg.shelfbox.Watch
+import com.tobiasschuerg.shelfbox.WatchConnection
+import com.tobiasschuerg.shelfbox.WatchStatus
 import com.tobiasschuerg.shelfbox.common.R
 import com.tobiasschuerg.shelfbox.data.dataGraph
 import com.tobiasschuerg.shelfbox.playback.AutoDownloadWorker
@@ -47,6 +57,13 @@ import kotlinx.coroutines.launch
 @Composable
 fun SettingsScreen(onClose: () -> Unit) {
     val context = LocalContext.current
+    // Saved, Android may stop the app while the browser is open for OpenID
+    var watchLogin by rememberSaveable(stateSaver = WatchSaver) { mutableStateOf(null) }
+    watchLogin?.let { watch ->
+        WatchLoginScreen(watch, onClose = { watchLogin = null })
+        return
+    }
+    val watches by produceState(emptyList<Watch>()) { value = WatchConnection(context).watches() }
     val graph = context.dataGraph
     val resources = LocalResources.current
     val settings by graph.settings.playback.collectAsStateWithLifecycle()
@@ -121,6 +138,11 @@ fun SettingsScreen(onClose: () -> Unit) {
                 onClick = { scope.launch { AccountActions(graph).logout() } },
                 modifier = Modifier.padding(16.dp),
             ) { Text(stringResource(R.string.logout)) }
+            if (watches.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Section(stringResource(R.string.settings_watch))
+                watches.forEach { watch -> key(watch.nodeId) { WatchRow(watch, onLogin = { watchLogin = watch }) } }
+            }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             val privacyPolicyUrl = stringResource(R.string.privacy_policy_url)
             TextButton(
@@ -132,7 +154,38 @@ fun SettingsScreen(onClose: () -> Unit) {
     }
 }
 
-fun formatMegabytes(megabytes: Int): String = if (megabytes >= 1000) "${megabytes / 1000.0}".removeSuffix(".0") + " GB" else "$megabytes MB"
+private val WatchSaver = listSaver<Watch?, String>(
+    save = { watch -> watch?.let { listOf(it.nodeId, it.name) }.orEmpty() },
+    restore = { (nodeId, name) -> Watch(nodeId, name) },
+)
+
+/** Who is logged in on the watch, or the way to log in there. */
+@Composable
+private fun WatchRow(watch: Watch, onLogin: () -> Unit) {
+    val context = LocalContext.current
+    var asking by remember { mutableStateOf(true) }
+    val status by produceState<WatchStatus?>(null) {
+        value = WatchConnection(context).status(watch)
+        asking = false
+    }
+    val username = status?.username
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        if (username != null) {
+            Text(watch.name, style = MaterialTheme.typography.bodyLarge)
+            val details = listOfNotNull(
+                stringResource(R.string.settings_logged_in_as, username, status?.serverUrl.orEmpty()),
+                stringResource(R.string.downloads_storage, formatMegabytes(((status?.downloadedBytes ?: 0) / 1_000_000).toInt())),
+                status?.appVersion?.let { stringResource(R.string.watch_version, it) },
+            )
+            details.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else {
+            Text(stringResource(R.string.watch_login_summary), style = MaterialTheme.typography.bodyMedium)
+        }
+        OutlinedButton(onClick = onLogin, enabled = !asking, modifier = Modifier.padding(vertical = 8.dp)) {
+            Text(if (username != null) stringResource(R.string.watch_login_again) else stringResource(R.string.watch_login_on, watch.name))
+        }
+    }
+}
 
 @Composable
 private fun Section(title: String) {

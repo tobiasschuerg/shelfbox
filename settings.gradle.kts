@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "shelfbox"
-include(":app", ":tv", ":common", ":playback", ":core:api", ":core:data")
+include(":app", ":tv", ":wear", ":common", ":playback", ":core:api", ":core:data")

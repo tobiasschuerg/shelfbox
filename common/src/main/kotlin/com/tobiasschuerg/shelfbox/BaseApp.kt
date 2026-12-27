@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
-/** What the phone and the TV app do on start. */
+/** What the phone, TV and watch app do on start. */
 abstract class BaseApp : Application(), DataGraphOwner, SingletonImageLoader.Factory {
 
     protected open val defaultSettings: PlaybackSettings get() = PlaybackSettings()
@@ -24,13 +24,14 @@ abstract class BaseApp : Application(), DataGraphOwner, SingletonImageLoader.Fac
     override fun onCreate() {
         super.onCreate()
         MainScope().launch {
-            var wasLoggedIn = false
-            dataGraph.accounts.account.map { it != null }.distinctUntilChanged().collect { loggedIn ->
+            var lastUserId: String? = null
+            dataGraph.accounts.account.map { it?.userId }.distinctUntilChanged().collect { userId ->
+                val loggedIn = userId != null
                 // Progress that couldn't be sent last time
                 if (loggedIn) dataGraph.scheduleProgressSync()
                 onAccountChanged(loggedIn)
-                if (!loggedIn && wasLoggedIn) PlaybackGraph.get(this@BaseApp).clearHistory()
-                wasLoggedIn = loggedIn
+                if (lastUserId != null) PlaybackGraph.get(this@BaseApp).clearHistory()
+                lastUserId = userId
             }
         }
     }

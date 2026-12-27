@@ -79,4 +79,13 @@
     <string name="delete_bookmark">Delete bookmark</string>
     <string name="playing_on">Playing on %1$s</string>
     <string name="cast_device">a Cast device</string>
+    <string name="now_playing">Now playing</string>
+    <string name="add_bookmark_here">Bookmark this position</string>
+    <string name="settings_watch">Watch</string>
+    <string name="watch_login_on">Log in on %s</string>
+    <string name="watch_login_again">Log in again</string>
+    <string name="watch_version">Version %s</string>
+    <string name="watch_login_summary">ShelfBox on the watch gets a login of its own, so it also works without the phone.</string>
+    <string name="watch_login_done">%s is logged in</string>
+    <string name="watch_login_failed">The watch didn\'t answer. Open ShelfBox on it and try again.</string>
 </resources>

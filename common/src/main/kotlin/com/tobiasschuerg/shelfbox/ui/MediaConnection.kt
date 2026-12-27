@@ -61,6 +61,9 @@ class MediaConnection(private val context: Context) {
     var error by mutableStateOf<String?>(null)
         private set
 
+    /** Whether the player was in an error state at the last update. */
+    private var playerFailed = false
+
     /** Name of the Cast device playback runs on, null while it plays on the phone. */
     var castDevice by mutableStateOf<String?>(null)
         private set
@@ -165,7 +168,14 @@ class MediaConnection(private val context: Context) {
         positionMs = player.currentPosition
         durationMs = player.duration.takeIf { it > 0 } ?: metadata.durationMs ?: 0
         speed = player.playbackParameters.speed
-        player.playerError?.let { error = it.message }
+        val playerError = player.playerError
+        if (playerError != null) {
+            error = playerError.message
+        } else if (playerFailed) {
+            // Playing again after a retry. Errors the service sent stay, they are not about the player
+            error = null
+        }
+        playerFailed = playerError != null
         castDevice = if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) {
             Cast.getSingletonInstance(context).currentCastSession?.castDevice?.friendlyName ?: ""
         } else {

@@ -20,7 +20,7 @@ android {
         applicationId = "com.tobiasschuerg.shelfbox"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2 // even, the odd ones are for the TV app
+        versionCode = 2 // 2 modulo 3, TV: 0, watch: 1. Each app adds 3 per release
         versionName = "1.0.0"
     }
 
@@ -64,8 +64,10 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.guava)
+    implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.androidx.core)
     implementation(libs.androidx.browser)
+    implementation(libs.play.services.wearable)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

@@ -302,7 +302,7 @@ private fun BookmarksButton(connection: MediaConnection, book: MediaId.Book, cha
     OptionsButton(Icons.Default.Bookmarks, title) { open = true }
     if (!open) return
     val bookmarks = all.filter { it.libraryItemId == book.itemId }.sortedBy { it.time }
-    val add = Option(stringResource(R.string.add_bookmark_here), detail = formatTime(connection.positionMs)) {
+    val add = Option(stringResource(CommonR.string.add_bookmark_here), detail = formatTime(connection.positionMs)) {
         open = false
         val seconds = (connection.positionMs / 1000).toDouble()
         val name = chapterTitle?.takeIf { it.isNotBlank() } ?: formatTime(connection.positionMs)

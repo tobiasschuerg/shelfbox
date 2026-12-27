@@ -12,6 +12,8 @@ fun uniqueKeys(ids: List<String>): List<String> {
     }
 }
 
+fun formatMegabytes(megabytes: Int): String = if (megabytes >= 1000) "${megabytes / 1000.0}".removeSuffix(".0") + " GB" else "$megabytes MB"
+
 fun formatTime(ms: Long): String {
     val totalSeconds = ms / 1000
     val hours = totalSeconds / 3600

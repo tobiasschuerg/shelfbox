@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="login_on_phone">Log in from ShelfBox on your phone: Settings → Watch</string>
+    <string name="login_here">Log in here</string>
+    <string name="login_openid_only">This server only offers OpenID. Log in from the phone instead.</string>
+    <string name="waiting_for_wifi">Waiting for Wi-Fi</string>
+    <string name="downloading">Downloading %d %%</string>
+    <string name="chapters">Chapters</string>
+    <string name="volume">Volume %d %%</string>
+</resources>

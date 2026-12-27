@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="login_on_phone">Melde dich in ShelfBox auf dem Handy an: Einstellungen → Uhr</string>
+    <string name="login_here">Hier anmelden</string>
+    <string name="login_openid_only">Dieser Server bietet nur OpenID an. Melde dich stattdessen über das Handy an.</string>
+    <string name="waiting_for_wifi">Wartet auf WLAN</string>
+    <string name="downloading">Lädt %d %%</string>
+    <string name="chapters">Kapitel</string>
+    <string name="volume">Lautstärke %d %%</string>
+</resources>

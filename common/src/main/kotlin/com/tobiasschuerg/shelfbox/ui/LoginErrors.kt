@@ -15,5 +15,6 @@ fun loginErrorMessage(resources: Resources, result: LoginResult): String? = when
     LoginResult.NoBrowser -> resources.getString(R.string.login_error_no_browser)
     LoginResult.OpenIdUnavailable -> resources.getString(R.string.login_error_openid_unavailable)
     LoginResult.OpenIdRedirectNotAllowed -> resources.getString(R.string.login_error_openid_redirect, AccountActions.OPENID_REDIRECT_URI)
+    LoginResult.WatchUnreachable -> resources.getString(R.string.watch_login_failed)
     LoginResult.OpenIdExpired -> resources.getString(R.string.login_error_openid_expired)
 }

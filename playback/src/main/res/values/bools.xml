@@ -2,4 +2,6 @@
 <resources>
     <!-- The TV app turns this off, the Cast SDK can only send from phones and tablets -->
     <bool name="cast_enabled">true</bool>
+    <!-- The watch app turns this on, it asks for headphones instead of playing on its speaker -->
+    <bool name="headphones_required">false</bool>
 </resources>

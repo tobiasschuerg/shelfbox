@@ -9,15 +9,16 @@ import com.tobiasschuerg.shelfbox.api.OpenIdStart
 import com.tobiasschuerg.shelfbox.api.ServiceToken
 import com.tobiasschuerg.shelfbox.api.UnexpectedResponseException
 import com.tobiasschuerg.shelfbox.api.catching
-import com.tobiasschuerg.shelfbox.data.Account
 import com.tobiasschuerg.shelfbox.data.DataGraph
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -48,7 +49,13 @@ sealed interface LoginResult {
 
     /** The browser came back to a sign-in this app process didn't start, or one already finished. */
     data object OpenIdExpired : LoginResult
+
+    /** The login worked, but the watch didn't take it. */
+    data object WatchUnreachable : LoginResult
 }
+
+/** Hands a login to the watch, false when it didn't arrive. */
+typealias SendLogin = suspend (NewLogin) -> Boolean
 
 class AccountActions(private val graph: DataGraph) {
 
@@ -72,18 +79,38 @@ class AccountActions(private val graph: DataGraph) {
 
     suspend fun login(serverInput: String, username: String, password: String): LoginResult {
         val (server, _) = findServer(serverInput) ?: return serverNotFound(serverInput)
-        return authenticate { storeLogin(server, graph.api.login(server, username.trim(), password)) }
+        return authenticate { storeLogin(newLogin(server, graph.api.login(server, username.trim(), password))) }
     }
 
-    /** First half of an OpenID login: asks the server where to sign in and remembers the PKCE secrets. */
-    suspend fun startOpenId(serverInput: String): LoginResult {
+    /** The server this device uses, with its login methods, to log in a watch there. */
+    suspend fun connectForWatch(): LoginResult {
+        val url = graph.accounts.serverUrl?.toString() ?: return LoginResult.InvalidUrl
+        val (server, status) = findServer(url) ?: return serverNotFound(url)
+        return LoginResult.Connected(server.toString(), status.authMethods)
+    }
+
+    /**
+     * Logs in once more and hands the result to [send], the login of this device stays as it is. The watch needs a
+     * session of its own: the server may replace a refresh token when it is used, which would log out one of two
+     * devices sharing it.
+     */
+    suspend fun loginWatch(serverUrl: String, username: String, password: String, send: SendLogin): LoginResult {
+        val server = AbsApi.parseServerUrl(serverUrl) ?: return LoginResult.InvalidUrl
+        return authenticate { sendLogin(newLogin(server, graph.api.login(server, username.trim(), password)), send) }
+    }
+
+    /**
+     * First half of an OpenID login: asks the server where to sign in and remembers the PKCE secrets. With [send] it is
+     * for a watch, see [loginWatch].
+     */
+    suspend fun startOpenId(serverInput: String, send: SendLogin? = null): LoginResult {
         val (server, status) = findServer(serverInput) ?: return serverNotFound(serverInput)
         if ("openid" !in status.authMethods) return LoginResult.OpenIdUnavailable
         val verifier = randomToken(32)
         val state = randomToken(16)
         return try {
             val start = graph.api.startOpenId(server, OPENID_REDIRECT_URI, state, codeChallenge(verifier))
-            pendingOpenId = PendingOpenId(server, state, verifier, start)
+            pendingOpenId = PendingOpenId(server, state, verifier, start, send)
             LoginResult.OpenIdStarted(start.authorizationUrl)
         } catch (e: AbsHttpException) {
             if (e.code == 400 && "redirect_uri" in e.message.orEmpty()) {
@@ -102,20 +129,23 @@ class AccountActions(private val graph: DataGraph) {
     suspend fun finishOpenId(code: String?, state: String?): LoginResult {
         val pending = pendingOpenId?.takeIf { it.state == state }
         pendingOpenId = null
-        _openIdOutcome.value = null
+        val outcome = if (pending?.send != null) _watchOutcome else _openIdOutcome
+        outcome.value = null
         _openIdFinishing.value = true
         val result = try {
             when {
                 pending == null -> LoginResult.OpenIdExpired
                 code.isNullOrEmpty() -> LoginResult.WrongCredentials
                 else -> authenticate {
-                    storeLogin(pending.server, graph.api.finishOpenId(pending.server, pending.start, code, pending.state, pending.verifier))
+                    val response = graph.api.finishOpenId(pending.server, pending.start, code, pending.state, pending.verifier)
+                    val login = newLogin(pending.server, response)
+                    if (pending.send != null) sendLogin(login, pending.send) else storeLogin(login)
                 }
             }
         } finally {
             _openIdFinishing.value = false
         }
-        _openIdOutcome.value = result
+        outcome.value = result
         return result
     }
 
@@ -139,17 +169,38 @@ class AccountActions(private val graph: DataGraph) {
         LoginResult.Unreachable(e.message ?: e.javaClass.simpleName)
     }
 
-    private suspend fun storeLogin(server: HttpUrl, response: LoginResponse): LoginResult {
-        val user = response.user
-        val accessToken = user.accessToken ?: user.token ?: return LoginResult.WrongCredentials
+    /** Null when the server didn't send a token. */
+    private fun newLogin(server: HttpUrl, response: LoginResponse): NewLogin? =
+        NewLogin.of(server, response, graph.accounts.serviceToken?.takeIf { it.host == server.host })
+
+    private suspend fun sendLogin(login: NewLogin?, send: SendLogin): LoginResult {
+        login ?: return LoginResult.WrongCredentials
+        if (catching { send(login) }.getOrDefault(false)) return LoginResult.Success
+        // Nobody would use this session
+        withTimeoutOrNull(LOGOUT_TIMEOUT) { catching { endSession(login.serverUrl, login.refreshToken) } }
+        return LoginResult.WatchUnreachable
+    }
+
+    private suspend fun endSession(server: String, refreshToken: String?) {
+        // Old servers have one token per user that never ends
+        if (refreshToken != null) graph.api.endSession(server.toHttpUrl(), refreshToken)
+    }
+
+    /** On the watch: takes over a login from the phone, and ends the one it had before. */
+    suspend fun acceptLogin(login: NewLogin) = withContext(NonCancellable) {
+        val oldServer = graph.accounts.account.value?.serverUrl?.toString()
+        val oldRefreshToken = graph.accounts.refreshToken
+        graph.accounts.setServiceToken(login.serviceToken)
+        storeLogin(login)
+        if (oldServer != null) graph.scope.launch { catching { endSession(oldServer, oldRefreshToken) } }
+    }
+
+    private suspend fun storeLogin(login: NewLogin?): LoginResult {
+        login ?: return LoginResult.WrongCredentials
         // After an expired login the same user keeps progress that wasn't sent yet
-        val sameUser = graph.accounts.lastUserId == user.id && graph.accounts.lastServerUrl == server.toString()
+        val sameUser = graph.accounts.lastUserId == login.userId && graph.accounts.lastServerUrl == login.serverUrl
         if (!sameUser) graph.repository.clear()
-        graph.accounts.login(
-            Account(server, user.id, user.username, response.userDefaultLibraryId),
-            accessToken,
-            user.refreshToken,
-        )
+        graph.accounts.login(login.account, login.accessToken, login.refreshToken)
         return LoginResult.Success
     }
 
@@ -181,7 +232,13 @@ class AccountActions(private val graph: DataGraph) {
         return null
     }
 
-    private class PendingOpenId(val server: HttpUrl, val state: String, val verifier: String, val start: OpenIdStart)
+    private class PendingOpenId(
+        val server: HttpUrl,
+        val state: String,
+        val verifier: String,
+        val start: OpenIdStart,
+        val send: SendLogin?,
+    )
 
     companion object {
         /** Has to be listed under "Allowed Mobile Redirect URIs" in the server's OpenID settings. */
@@ -202,6 +259,15 @@ class AccountActions(private val graph: DataGraph) {
 
         fun clearOpenIdOutcome() {
             _openIdOutcome.value = null
+        }
+
+        private val _watchOutcome = MutableStateFlow<LoginResult?>(null)
+
+        /** The same for a sign-in that was for the watch. */
+        val watchOutcome: StateFlow<LoginResult?> = _watchOutcome.asStateFlow()
+
+        fun clearWatchOutcome() {
+            _watchOutcome.value = null
         }
 
         private val random = SecureRandom()

@@ -61,6 +61,7 @@ import com.tobiasschuerg.shelfbox.api.catching
 import com.tobiasschuerg.shelfbox.common.R
 import com.tobiasschuerg.shelfbox.data.dataGraph
 import com.tobiasschuerg.shelfbox.playback.MediaId
+import com.tobiasschuerg.shelfbox.ui.ItemState
 import com.tobiasschuerg.shelfbox.ui.MediaConnection
 import com.tobiasschuerg.shelfbox.ui.uniqueKeys
 import kotlinx.coroutines.flow.drop
@@ -178,23 +179,6 @@ fun MediaList(
 
     menuFor?.let { item ->
         ItemMenu(item, onDismiss = { menuFor = null }, onPlay = { onPlay(item) }, onChanged = { reload++ })
-    }
-}
-
-private class ItemState(val isCurrent: Boolean, val finished: Boolean, val progress: Float?) {
-    companion object {
-        @OptIn(UnstableApi::class)
-        fun of(item: MediaItem, isCurrent: Boolean, liveProgress: Float?): ItemState {
-            val extras = item.mediaMetadata.extras
-            val status = extras?.getInt(MediaConstants.EXTRAS_KEY_COMPLETION_STATUS, -1)
-            val saved = extras?.getDouble(MediaConstants.EXTRAS_KEY_COMPLETION_PERCENTAGE, 0.0)?.toFloat()
-                ?.takeIf { status == MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_PARTIALLY_PLAYED }
-            return ItemState(
-                isCurrent = isCurrent,
-                finished = status == MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_FULLY_PLAYED,
-                progress = (liveProgress ?: saved)?.coerceIn(0f, 1f),
-            )
-        }
     }
 }
 

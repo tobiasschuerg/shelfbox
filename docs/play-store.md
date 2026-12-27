@@ -36,10 +36,29 @@ Back up the folder, for example in the password manager. If the key gets lost, G
 
 ## TV app
 
-`:tv` has the same application id as the phone app, so both share one store listing. Version codes are even for the phone and odd for the TV: a release takes the next two, for example 4 for the phone and 5 for the TV. `./gradlew :tv:bundleRelease` writes the bundle to `tv/build/outputs/bundle/release/`.
+`:tv` has the same application id as the phone app, so both share one store listing, see [Version codes](#version-codes). `./gradlew :tv:bundleRelease` writes the bundle to `tv/build/outputs/bundle/release/`.
 
 - [x] Add the *Android TV* form factor under *Advanced settings*, the bundle goes into its own track.
 - [x] TV banner (1280 x 720) and at least one TV screenshot. The launcher banner comes from [tv-banner.svg](tv-banner.svg).
+
+## Watch app
+
+`:wear` has the same application id too, which logging in from the phone also requires. `./gradlew :wear:bundleRelease` writes the bundle to `wear/build/outputs/bundle/release/`.
+
+- [ ] Add the *Wear OS* form factor under *Advanced settings*, the bundle goes into its own track.
+- [ ] Mention Wear OS in the store description, Play requires it.
+- [ ] At least one watch screenshot, square and without a device frame, only with public domain titles.
+- [ ] Test on a real watch: Bluetooth headphones, downloads while connected to the phone, logging in from the phone, battery use.
+
+## Version codes
+
+All bundles need different codes. The remainder modulo 3 tells the app, and each app adds 3 per release:
+
+| App | Modulo 3 | 1.0.0 | Next |
+| --- | --- | --- | --- |
+| Phone | 2 | 2 | 5 |
+| TV | 0 | 3 | 6 |
+| Watch | 1 | 4 | 7 |
 
 ## Store settings
 
@@ -50,7 +69,7 @@ Back up the folder, for example in the password manager. If the key gets lost, G
 | Website | https://github.com/tobiasschuerg/shelfbox |
 | Contact | Same email address as the other apps |
 | Privacy policy | https://github.com/tobiasschuerg/shelfbox/blob/main/docs/privacy.md |
-| Form factors | Add Android Auto and Android TV |
+| Form factors | Add Android Auto, Android TV and Wear OS |
 
 ## App content
 

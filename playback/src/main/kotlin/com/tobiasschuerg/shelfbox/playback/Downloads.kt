@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -80,6 +81,9 @@ class Downloads(
     var infos: Map<String, DownloadInfo> = emptyMap()
         private set
 
+    /** The watch app holds downloads back with this until Wi-Fi is on. */
+    val networkReady = MutableStateFlow(true)
+
     private val loaded = CompletableDeferred<Unit>()
 
     /** Conflated and handled one after the other, so an older reading never replaces a newer one. */
@@ -109,12 +113,20 @@ class Downloads(
             }
         }
         scope.launch {
-            data.settings.playback.map { it.downloadOnWifiOnly }.distinctUntilChanged().collect { wifiOnly ->
+            val wifiOnlySetting = data.settings.playback.map { it.downloadOnWifiOnly }.distinctUntilChanged()
+            combine(wifiOnlySetting, networkReady, ::Pair).collect { (wifiOnly, ready) ->
                 val requirements = Requirements(if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK)
                 withContext(Dispatchers.Main) {
                     manager.requirements = requirements
+                    if (!ready) {
+                        manager.pauseDownloads()
+                        return@withContext
+                    }
+                    val waited = manager.downloadsPaused
                     // It starts out paused, and only the service would resume it, which can't start from the background
                     manager.resumeDownloads()
+                    // The service stops itself while everything is paused
+                    if (waited && _states.value.values.any { it is DownloadState.Running }) startService()
                 }
             }
         }

@@ -23,6 +23,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import androidx.media3.ui.WearUnsuitableOutputPlaybackSuppressionResolverListener
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -69,6 +70,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         graph = PlaybackGraph.get(this)
+        val headphonesRequired = resources.getBoolean(R.bool.headphones_required)
         exoPlayer = ExoPlayer.Builder(this)
             .setMediaSourceFactory(
                 SessionMediaSourceFactory(graph.sessions, graph.data.api, DefaultMediaSourceFactory(graph.dataSourceFactory)),
@@ -84,7 +86,10 @@ class PlaybackService : MediaLibraryService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
+            .setSuppressPlaybackOnUnsuitableOutput(headphonesRequired)
             .build()
+        // Lets the user choose headphones, and starts playing once they are connected
+        if (headphonesRequired) exoPlayer.addListener(WearUnsuitableOutputPlaybackSuppressionResolverListener(this))
         exoPlayer.setPlaybackSpeed(settings.playback.value.speed)
         if (resources.getBoolean(R.bool.cast_enabled)) {
             castPlayer = CastBookPlayer.create(this, exoPlayer, graph.sessions, graph.data.api)
@@ -179,14 +184,12 @@ class PlaybackService : MediaLibraryService() {
                 }
             }
         }
-        // Stop and forget everything on logout
+        // Stop and forget everything on logout, and when the phone logs the watch in as somebody else
         scope.launch {
-            graph.data.accounts.account.map { it?.userId }.distinctUntilChanged().drop(1).collect { userId ->
-                if (userId == null) {
-                    player.stop()
-                    player.clearMediaItems()
-                    graph.clearHistory()
-                }
+            graph.data.accounts.account.map { it?.userId }.distinctUntilChanged().drop(1).collect {
+                player.stop()
+                player.clearMediaItems()
+                graph.clearHistory()
                 session.notifyChildrenChanged(MediaId.Root.asString(), 0, null)
             }
         }

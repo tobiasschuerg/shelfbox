@@ -1,0 +1,1 @@
+Erste Version für die Uhr: Hörbücher und Podcasts auf Wear OS ohne Handy hören, gestreamt oder heruntergeladen, mit Kapiteln, Schlaftimer, einstellbarer Geschwindigkeit und Lesezeichen.
