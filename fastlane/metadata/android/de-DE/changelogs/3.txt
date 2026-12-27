@@ -1,0 +1,1 @@
+Erste Version für den Fernseher: Hörbücher und Podcasts von deinem Audiobookshelf-Server mit der Fernbedienung durchstöbern und hören, mit Kapiteln, Schlaftimer, Geschwindigkeit und Lesezeichen.

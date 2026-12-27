@@ -8,7 +8,7 @@ Texts, icon and feature graphic are in [fastlane/metadata/android](../fastlane/m
 - [ ] Check `versionCode` / `versionName`. The release notes are named after the version code (`changelogs/2.txt`).
 - [ ] Test the minified release build: login, OpenID, playback, downloads, Android Auto, Cast.
 - [ ] App access for the Play review: the official Audiobookshelf demo server https://audiobooks.dev, login in the [Audiobookshelf readme](https://github.com/advplyr/audiobookshelf#demo). Its operator offers permanent test accounts for apps, ask for one before the production release.
-- [ ] Phone screenshots from the demo server, which only has public domain titles, 2 to 8 per language, into `<language>/images/phoneScreenshots/`. The long side may be at most 2.3 times the short one. No covers of commercial titles.
+- [ ] Phone screenshots with public domain or made-up titles only, 2 to 8 per language, into `<language>/images/phoneScreenshots/`. The long side may be at most 2.3 times the short one. No covers of commercial titles.
 - [ ] Videos for the foreground service declarations.
 - [x] Link to the privacy policy in the app settings, Play requires it there too.
 - [x] App content declarations in the Play Console, as listed below. The foreground service ones follow with the first upload.
@@ -38,8 +38,8 @@ Back up the folder, for example in the password manager. If the key gets lost, G
 
 `:tv` has the same application id as the phone app, so both share one store listing. Version codes are even for the phone and odd for the TV: a release takes the next two, for example 4 for the phone and 5 for the TV. `./gradlew :tv:bundleRelease` writes the bundle to `tv/build/outputs/bundle/release/`.
 
-- [ ] Add the *Android TV* form factor under *Advanced settings*, the bundle goes into its own track.
-- [ ] TV banner (1280 x 720) and at least one TV screenshot. The launcher banner comes from [tv-banner.svg](tv-banner.svg).
+- [x] Add the *Android TV* form factor under *Advanced settings*, the bundle goes into its own track.
+- [x] TV banner (1280 x 720) and at least one TV screenshot. The launcher banner comes from [tv-banner.svg](tv-banner.svg).
 
 ## Store settings
 

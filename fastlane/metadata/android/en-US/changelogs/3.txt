@@ -1,0 +1,1 @@
+First release for the TV: browse and play audiobooks and podcasts from your Audiobookshelf server with the remote control, with chapters, sleep timer, playback speed and bookmarks.
