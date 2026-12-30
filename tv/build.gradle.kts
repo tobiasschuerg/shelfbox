@@ -23,6 +23,7 @@ android {
         targetSdk = 37
         versionCode = 3 // 0 modulo 3, see :app
         versionName = "1.0.0"
+        versionNameSuffix = "-tv"
     }
 
     signingConfigs {

@@ -60,6 +60,8 @@ All bundles need different codes. The remainder modulo 3 tells the app, and each
 | TV | 0 | 3 | 6 |
 | Watch | 1 | 4 | 7 |
 
+The version names end with the device class, set as `versionNameSuffix`: `1.0.0-phone`, `1.0.0-tv`, `1.0.0-wear`. Phone and TV 1.0.0 were released without it.
+
 ## Store settings
 
 | Field | Value |

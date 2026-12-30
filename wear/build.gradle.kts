@@ -23,6 +23,7 @@ android {
         targetSdk = 37
         versionCode = 4 // 1 modulo 3, see :app
         versionName = "1.0.0"
+        versionNameSuffix = "-wear"
     }
 
     signingConfigs {

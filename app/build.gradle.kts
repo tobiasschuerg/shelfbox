@@ -22,6 +22,7 @@ android {
         targetSdk = 37
         versionCode = 2 // 2 modulo 3, TV: 0, watch: 1. Each app adds 3 per release
         versionName = "1.0.0"
+        versionNameSuffix = "-phone"
     }
 
     signingConfigs {
