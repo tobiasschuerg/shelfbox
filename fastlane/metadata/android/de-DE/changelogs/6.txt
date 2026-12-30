@@ -1,0 +1,2 @@
+• Mit dem Handy per QR-Code anmelden
+• Anmeldung mit OpenID, über das Handy

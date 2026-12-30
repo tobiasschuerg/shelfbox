@@ -46,19 +46,19 @@ Back up the folder, for example in the password manager. If the key gets lost, G
 `:wear` has the same application id too, which logging in from the phone also requires. `./gradlew :wear:bundleRelease` writes the bundle to `wear/build/outputs/bundle/release/`.
 
 - [ ] Add the *Wear OS* form factor under *Advanced settings*, the bundle goes into its own track.
-- [ ] Mention Wear OS in the store description, Play requires it.
-- [ ] At least one watch screenshot, square and without a device frame, only with public domain titles.
+- [x] Mention Wear OS in the store description, Play requires it.
+- [x] At least one watch screenshot, square and without a device frame, only with public domain titles.
 - [ ] Test on a real watch: Bluetooth headphones, downloads while connected to the phone, logging in from the phone, battery use.
 
 ## Version codes
 
 All bundles need different codes. The remainder modulo 3 tells the app, and each app adds 3 per release:
 
-| App | Modulo 3 | 1.0.0 | Next |
-| --- | --- | --- | --- |
-| Phone | 2 | 2 | 5 |
-| TV | 0 | 3 | 6 |
-| Watch | 1 | 4 | 7 |
+| App | Modulo 3 | 1.0.0 | 1.1.0 | Next |
+| --- | --- | --- | --- | --- |
+| Phone | 2 | 2 | 5 | 8 |
+| TV | 0 | 3 | 6 | 9 |
+| Watch | 1 | 4 | | 7 |
 
 The version names end with the device class, set as `versionNameSuffix`: `1.0.0-phone`, `1.0.0-tv`, `1.0.0-wear`. Phone and TV 1.0.0 were released without it.
 

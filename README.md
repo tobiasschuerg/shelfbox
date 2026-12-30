@@ -26,6 +26,11 @@ It is ~~built~~ *vibecoded* from scratch, not a fork.
   <img src="docs/screenshots/tv-player.png" alt="Player on the TV" width="49%">
 </p>
 
+<p>
+  <img src="docs/screenshots/watch-player.png" alt="Player on the watch" width="24%">
+  <img src="docs/screenshots/watch-continue.png" alt="Started titles on the watch" width="24%">
+</p>
+
 <sub>Public domain recordings from [LibriVox](https://librivox.org/), except for the made-up "Night Train to the Moon".</sub>
 
 ## Features the official app doesn't have

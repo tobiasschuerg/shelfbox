@@ -1,4 +1,4 @@
-ShelfBox plays the audiobooks and podcasts from your own Audiobookshelf server, on your phone, in the car with Android Auto and on the TV with Android TV.
+ShelfBox plays the audiobooks and podcasts from your own Audiobookshelf server, on your phone, in the car with Android Auto, on the TV with Android TV and on the watch with Wear OS.
 
 You need a running Audiobookshelf server and an account on it. The app contains no audiobooks or podcasts itself.
 
@@ -21,8 +21,13 @@ ON THE TV
 • Chapters, bookmarks, sleep timer and adjustable speed
 • Streams from your server, without downloads
 
+ON THE WATCH
+• An app of its own for Wear OS, plays without the phone too
+• Download episodes and audiobooks and listen offline
+• Chapters, bookmarks, sleep timer and adjustable speed
+
 YOUR SERVER
-• Log in with a password or OpenID, on the TV with a password
+• Log in with a password or OpenID, on the TV and watch also from the phone
 • Works in your home network and over the internet
 • Supports servers behind Cloudflare Access, with a service token
 

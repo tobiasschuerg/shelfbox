@@ -21,8 +21,8 @@ android {
         applicationId = "com.tobiasschuerg.shelfbox"
         minSdk = 26
         targetSdk = 37
-        versionCode = 3 // 0 modulo 3, see :app
-        versionName = "1.0.0"
+        versionCode = 6 // 0 modulo 3, see :app
+        versionName = "1.1.0"
         versionNameSuffix = "-tv"
     }
 

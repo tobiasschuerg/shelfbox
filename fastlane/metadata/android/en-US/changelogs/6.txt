@@ -1,0 +1,2 @@
+• Log in with your phone through a QR code
+• Log in with OpenID, through the phone

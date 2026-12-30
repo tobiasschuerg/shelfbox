@@ -20,8 +20,8 @@ android {
         applicationId = "com.tobiasschuerg.shelfbox"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2 // 2 modulo 3, TV: 0, watch: 1. Each app adds 3 per release
-        versionName = "1.0.0"
+        versionCode = 5 // 2 modulo 3, TV: 0, watch: 1. Each app adds 3 per release
+        versionName = "1.1.0"
         versionNameSuffix = "-phone"
     }
 
