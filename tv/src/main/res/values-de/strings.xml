@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="login_openid_only">Dieser Server bietet nur OpenID an, das auf dem Fernseher nicht funktioniert. Aktiviere auf dem Server die Anmeldung mit Passwort, um ihn hier zu nutzen.</string>
     <string name="playback_position">Wiedergabeposition</string>
     <string name="bookmarks_hint">Zum Löschen eines Lesezeichens OK gedrückt halten</string>
+    <string name="login_openid_only">Dieser Server bietet nur OpenID an. Melde dich stattdessen mit dem Handy an.</string>
+    <string name="login_with_phone">Mit dem Handy anmelden</string>
+    <string name="login_phone_step_app">Öffne ShelfBox auf dem Handy und melde dich dort an</string>
+    <string name="login_phone_step_settings">Gehe zu Einstellungen → Fernseher</string>
+    <string name="login_phone_step_scan">Fotografiere dort diesen QR-Code</string>
+    <string name="login_phone_same_network">Handy und Fernseher müssen im selben Netzwerk sein.</string>
+    <string name="login_phone_code">QR-Code für das Handy</string>
+    <string name="login_phone_no_network">Der Fernseher ist mit keinem Heimnetz verbunden.</string>
+    <string name="login_phone_local_network">Erlaube ShelfBox in den App-Einstellungen den Zugriff auf Geräte in der Nähe, damit das Handy den Fernseher erreicht.</string>
 </resources>

@@ -43,7 +43,8 @@ It is ~~built~~ *vibecoded* from scratch, not a fork.
 
 **On the TV**
 - An app of its own for Android TV and Google TV, made for the remote control
-- Browse, play, sleep timer, speed and bookmarks. It only streams, and has no OpenID login because TVs have no browser
+- Browse, play, sleep timer, speed and bookmarks. It only streams
+- Log in from the phone through a QR code, with a password or OpenID, or type the password on the TV
 
 **On the watch**
 - An app of its own for Wear OS, which plays on headphones connected to the watch and doesn't need the phone
@@ -75,7 +76,8 @@ To build the app yourself, you need JDK 17 or newer and the Android SDK. This in
 
 The TV app is `:tv:installDebug`, on a TV or an emulator connected with `adb`. The watch app is `:wear:installDebug`, for Wear OS 3
 or newer. To log in on the watch from the phone, open *Settings* → *Watch* there. Both apps have to come from the same build, Play
-services only connects apps with the same signature.
+services only connects apps with the same signature. To log in on the TV from the phone, choose *Log in with the phone* there and
+photograph the QR code in *Settings* → *TV*, with both in the same network. The TV can use the local address of the server there.
 
 **Android Auto** hides apps that weren't installed from the Play Store. To show ShelfBox:
 

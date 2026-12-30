@@ -69,6 +69,7 @@ dependencies {
     implementation(libs.androidx.core)
     implementation(libs.androidx.browser)
     implementation(libs.play.services.wearable)
+    implementation(libs.zxing.core)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

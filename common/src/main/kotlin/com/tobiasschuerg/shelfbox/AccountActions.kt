@@ -50,11 +50,11 @@ sealed interface LoginResult {
     /** The browser came back to a sign-in this app process didn't start, or one already finished. */
     data object OpenIdExpired : LoginResult
 
-    /** The login worked, but the watch didn't take it. */
-    data object WatchUnreachable : LoginResult
+    /** The login worked, but the watch or TV didn't take it. */
+    data object DeviceUnreachable : LoginResult
 }
 
-/** Hands a login to the watch, false when it didn't arrive. */
+/** Hands a login to the watch or TV, false when it didn't arrive. */
 typealias SendLogin = suspend (NewLogin) -> Boolean
 
 class AccountActions(private val graph: DataGraph) {
@@ -82,26 +82,26 @@ class AccountActions(private val graph: DataGraph) {
         return authenticate { storeLogin(newLogin(server, graph.api.login(server, username.trim(), password))) }
     }
 
-    /** The server this device uses, with its login methods, to log in a watch there. */
-    suspend fun connectForWatch(): LoginResult {
-        val url = graph.accounts.serverUrl?.toString() ?: return LoginResult.InvalidUrl
+    /** The server this device uses, or the one at [address], with its login methods, to log in a watch or TV there. */
+    suspend fun connectForDevice(address: String? = null): LoginResult {
+        val url = address ?: graph.accounts.serverUrl?.toString() ?: return LoginResult.InvalidUrl
         val (server, status) = findServer(url) ?: return serverNotFound(url)
         return LoginResult.Connected(server.toString(), status.authMethods)
     }
 
     /**
-     * Logs in once more and hands the result to [send], the login of this device stays as it is. The watch needs a
-     * session of its own: the server may replace a refresh token when it is used, which would log out one of two
+     * Logs in once more and hands the result to [send], the login of this device stays as it is. The other
+     * device needs a session of its own: the server may replace a refresh token when it is used, which would log out one of two
      * devices sharing it.
      */
-    suspend fun loginWatch(serverUrl: String, username: String, password: String, send: SendLogin): LoginResult {
+    suspend fun loginDevice(serverUrl: String, username: String, password: String, send: SendLogin): LoginResult {
         val server = AbsApi.parseServerUrl(serverUrl) ?: return LoginResult.InvalidUrl
         return authenticate { sendLogin(newLogin(server, graph.api.login(server, username.trim(), password)), send) }
     }
 
     /**
      * First half of an OpenID login: asks the server where to sign in and remembers the PKCE secrets. With [send] it is
-     * for a watch, see [loginWatch].
+     * for another device, see [loginDevice].
      */
     suspend fun startOpenId(serverInput: String, send: SendLogin? = null): LoginResult {
         val (server, status) = findServer(serverInput) ?: return serverNotFound(serverInput)
@@ -129,7 +129,7 @@ class AccountActions(private val graph: DataGraph) {
     suspend fun finishOpenId(code: String?, state: String?): LoginResult {
         val pending = pendingOpenId?.takeIf { it.state == state }
         pendingOpenId = null
-        val outcome = if (pending?.send != null) _watchOutcome else _openIdOutcome
+        val outcome = if (pending?.send != null) _deviceOutcome else _openIdOutcome
         outcome.value = null
         _openIdFinishing.value = true
         val result = try {
@@ -178,7 +178,7 @@ class AccountActions(private val graph: DataGraph) {
         if (catching { send(login) }.getOrDefault(false)) return LoginResult.Success
         // Nobody would use this session
         withTimeoutOrNull(LOGOUT_TIMEOUT) { catching { endSession(login.serverUrl, login.refreshToken) } }
-        return LoginResult.WatchUnreachable
+        return LoginResult.DeviceUnreachable
     }
 
     private suspend fun endSession(server: String, refreshToken: String?) {
@@ -186,7 +186,7 @@ class AccountActions(private val graph: DataGraph) {
         if (refreshToken != null) graph.api.endSession(server.toHttpUrl(), refreshToken)
     }
 
-    /** On the watch: takes over a login from the phone, and ends the one it had before. */
+    /** On the watch or TV: takes over a login from the phone, and ends the one it had before. */
     suspend fun acceptLogin(login: NewLogin) = withContext(NonCancellable) {
         val oldServer = graph.accounts.account.value?.serverUrl?.toString()
         val oldRefreshToken = graph.accounts.refreshToken
@@ -261,13 +261,13 @@ class AccountActions(private val graph: DataGraph) {
             _openIdOutcome.value = null
         }
 
-        private val _watchOutcome = MutableStateFlow<LoginResult?>(null)
+        private val _deviceOutcome = MutableStateFlow<LoginResult?>(null)
 
-        /** The same for a sign-in that was for the watch. */
-        val watchOutcome: StateFlow<LoginResult?> = _watchOutcome.asStateFlow()
+        /** The same for a sign-in that was for the watch or TV. */
+        val deviceOutcome: StateFlow<LoginResult?> = _deviceOutcome.asStateFlow()
 
-        fun clearWatchOutcome() {
-            _watchOutcome.value = null
+        fun clearDeviceOutcome() {
+            _deviceOutcome.value = null
         }
 
         private val random = SecureRandom()

@@ -32,6 +32,17 @@ class NewLoginTest {
     }
 
     @Test
+    fun `keeps the service token only on its host`() {
+        val login = NewLogin.of(server, response, ServiceToken("abs.example.com", "client", "secret1"))!!
+
+        val local = login.at("http://192.168.1.10:13378/".toHttpUrl())
+        assertEquals("http://192.168.1.10:13378/", local.serverUrl)
+        assertEquals("access1", local.accessToken)
+        assertNull(local.serviceToken)
+        assertEquals(login, login.at(server))
+    }
+
+    @Test
     fun `falls back to the only token of old servers`() {
         val login = NewLogin.of(server, LoginResponse(User("u", "dev", token = "legacy")), null)!!
 

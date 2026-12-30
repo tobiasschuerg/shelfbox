@@ -8,7 +8,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-/** What a login results in. The phone also sends it to the watch, see [AccountActions.loginWatch]. */
+/** What a login results in. The phone also sends it to the watch or TV, see [AccountActions.loginDevice]. */
 @Serializable
 data class NewLogin(
     val serverUrl: String,
@@ -25,6 +25,11 @@ data class NewLogin(
 
     val serviceToken: ServiceToken?
         get() = ServiceToken(accessHost ?: return null, accessClientId ?: return null, accessClientSecret ?: return null)
+
+    /** The same login for a device that reaches the server at another address. The service token only belongs to the old one. */
+    fun at(server: HttpUrl): NewLogin = copy(serverUrl = server.toString()).let {
+        if (accessHost == server.host) it else it.copy(accessHost = null, accessClientId = null, accessClientSecret = null)
+    }
 
     /** Without the tokens. */
     override fun toString() = "NewLogin($serverUrl, $username)"

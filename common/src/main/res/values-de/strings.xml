@@ -81,10 +81,20 @@
     <string name="now_playing">Aktuelle Wiedergabe</string>
     <string name="add_bookmark_here">Lesezeichen an dieser Stelle setzen</string>
     <string name="settings_watch">Uhr</string>
-    <string name="watch_login_on">Auf %s anmelden</string>
+    <string name="device_login_on">Auf %s anmelden</string>
     <string name="watch_login_again">Neu anmelden</string>
     <string name="watch_version">Version %s</string>
     <string name="watch_login_summary">ShelfBox auf der Uhr bekommt eine eigene Anmeldung und funktioniert damit auch ohne Handy.</string>
-    <string name="watch_login_done">%s ist angemeldet</string>
+    <string name="device_login_done">%s ist angemeldet</string>
     <string name="watch_login_failed">Die Uhr hat nicht geantwortet. Öffne ShelfBox auf der Uhr und versuche es noch einmal.</string>
+    <string name="settings_tv">Fernseher</string>
+    <string name="tv_login_scan_summary">Wähle in ShelfBox auf dem Fernseher „Mit dem Handy anmelden“ und fotografiere den QR-Code, der dort erscheint.</string>
+    <string name="tv_login_scan">QR-Code fotografieren</string>
+    <string name="tv_login_summary">ShelfBox auf dem Fernseher bekommt eine eigene Anmeldung und funktioniert damit auch ohne Handy.</string>
+    <string name="tv_login_failed">Der Fernseher hat nicht geantwortet. Prüfe, ob beide Geräte im selben Netzwerk sind und der Fernseher den QR-Code noch anzeigt. Zeigt er einen neuen, geh zurück und scanne diesen.</string>
+    <string name="tv_login_wrong_code">Das ist nicht der QR-Code von ShelfBox auf einem Fernseher</string>
+    <string name="tv_login_no_camera">Es gibt keine Kamera-App für das Foto.</string>
+    <string name="tv_login_local_network">Erlaube ShelfBox in den App-Einstellungen den Zugriff auf Geräte in der Nähe, um den Fernseher zu erreichen.</string>
+    <string name="tv_login_no_code">Kein QR-Code auf dem Foto gefunden. Halte das Handy gerade vor den Fernseher, sodass der Code den größten Teil des Fotos füllt.</string>
+    <string name="device_login_address_hint">Bleibt das Gerät immer zu Hause, kannst du die lokale Adresse des Servers eintragen, z. B. 192.168.1.10:13378</string>
 </resources>

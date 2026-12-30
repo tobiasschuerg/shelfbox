@@ -1,6 +1,6 @@
 # ShelfBox privacy policy
 
-[Deutsche Fassung](#datenschutzerklärung-für-shelfbox) · Last updated: 27 December 2026
+[Deutsche Fassung](#datenschutzerklärung-für-shelfbox) · Last updated: 30 December 2026
 
 This policy covers the Android app **ShelfBox for Audiobookshelf**, developed by Tobias Schürg, Germany. Address and contact: [tobiasschuerg.de/impressum](https://tobiasschuerg.de/impressum/).
 
@@ -26,6 +26,10 @@ Logging out removes the login tokens, cached lists and unsent progress. The serv
 
 When you log in on the watch from the phone, the phone sends the server address, your username, login tokens made for the watch and, if you use one, the Cloudflare Access service token to ShelfBox on your watch. Your password is not sent to the watch. When you open the settings on the phone, the watch sends back the username and server address it is logged in with, its app version and how much space its downloads use. This uses the connection between phone and watch of Google Play services, which according to Google is encrypted, also when it goes over Google's servers. The watch then talks to your server itself.
 
+## TV
+
+When you log in on the TV from the phone, you take a photo of a QR code on the TV with the camera app of the phone. ShelfBox only looks for the code in it, sends the photo nowhere and deletes it right after. The phone then sends the server address, your username, login tokens made for the TV and, if you use one, the Cloudflare Access service token to ShelfBox on your TV. This goes directly through your home network, encrypted with a one-time key from the QR code. Your password is not sent to the TV. The TV then talks to your server itself.
+
 ## Casting
 
 When you cast, the Cast device gets the title, the cover and a link with an access token, so it can load the files from your server.
@@ -34,7 +38,7 @@ Casting uses the Google Cast library, which starts with the app. According to Go
 
 ## Permissions
 
-- **Nearby devices / local network:** to reach a server in your home network.
+- **Nearby devices / local network:** to reach a server or your TV in your home network.
 - **Notifications:** for playback controls and download progress.
 
 ## Google Play
@@ -49,7 +53,7 @@ You have the rights given by the GDPR, including access, deletion and complaint 
 
 # Datenschutzerklärung für ShelfBox
 
-Stand: 27. Dezember 2026
+Stand: 30. Dezember 2026
 
 Diese Erklärung gilt für die Android-App **ShelfBox für Audiobookshelf**, entwickelt von Tobias Schürg, Deutschland. Anschrift und Kontakt: [tobiasschuerg.de/impressum](https://tobiasschuerg.de/impressum/).
 
@@ -75,6 +79,10 @@ Beim Abmelden werden Anmelde-Token, zwischengespeicherte Listen und nicht gesend
 
 Meldest du die Uhr über das Handy an, sendet das Handy die Serveradresse, deinen Benutzernamen, eigens für die Uhr erstellte Anmelde-Token und, falls vorhanden, den Service-Token für Cloudflare Access an ShelfBox auf deiner Uhr. Dein Passwort wird nicht an die Uhr gesendet. Öffnest du die Einstellungen auf dem Handy, sendet die Uhr den Benutzernamen und die Serveradresse, mit denen sie angemeldet ist, ihre App-Version und den Speicherplatz ihrer Downloads zurück. Dafür wird die Verbindung zwischen Handy und Uhr der Google Play-Dienste verwendet, die laut Google verschlüsselt ist, auch wenn sie über Server von Google läuft. Danach spricht die Uhr selbst mit deinem Server.
 
+## Fernseher
+
+Meldest du den Fernseher über das Handy an, fotografierst du mit der Kamera-App des Handys einen QR-Code auf dem Fernseher. ShelfBox sucht darin nur den Code, sendet das Foto nirgendwohin und löscht es sofort danach. Das Handy sendet dann die Serveradresse, deinen Benutzernamen, eigens für den Fernseher erstellte Anmelde-Token und, falls vorhanden, den Service-Token für Cloudflare Access an ShelfBox auf deinem Fernseher. Das geschieht direkt über dein Heimnetz, verschlüsselt mit einem einmaligen Schlüssel aus dem QR-Code. Dein Passwort wird nicht an den Fernseher gesendet. Danach spricht der Fernseher selbst mit deinem Server.
+
 ## Streamen auf Cast-Geräte
 
 Beim Streamen erhält das Cast-Gerät Titel, Cover und einen Link mit einem Zugriffstoken, damit es die Dateien von deinem Server laden kann.
@@ -83,7 +91,7 @@ Dafür wird die Google-Cast-Bibliothek verwendet, die mit der App startet. Laut 
 
 ## Berechtigungen
 
-- **Geräte in der Nähe / lokales Netzwerk:** um einen Server in deinem Heimnetz zu erreichen.
+- **Geräte in der Nähe / lokales Netzwerk:** um einen Server oder deinen Fernseher in deinem Heimnetz zu erreichen.
 - **Benachrichtigungen:** für die Wiedergabesteuerung und den Downloadfortschritt.
 
 ## Google Play

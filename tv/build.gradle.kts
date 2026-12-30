@@ -74,6 +74,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
 
+    implementation(libs.zxing.core)
+
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
 

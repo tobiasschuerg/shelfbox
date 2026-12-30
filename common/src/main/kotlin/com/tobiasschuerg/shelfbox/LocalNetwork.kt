@@ -8,8 +8,10 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 
 /** Since Android 17 connections to the home network time out until the user allows them. */
 object LocalNetwork {
@@ -18,9 +20,25 @@ object LocalNetwork {
 
     /** Whether [PERMISSION] has to be asked for before [host] can be reached. Servers on the internet don't need it. */
     suspend fun needsPermission(context: Context, host: String): Boolean {
-        if (Build.VERSION.SDK_INT < 37) return false
-        if (ContextCompat.checkSelfPermission(context, PERMISSION) == PackageManager.PERMISSION_GRANTED) return false
-        return isLocal(host)
+        return isPermissionMissing(context) && isLocal(host)
+    }
+
+    /** Whether [PERMISSION] has to be asked for before talking to another device in the home network, in both directions. */
+    fun isPermissionMissing(context: Context): Boolean =
+        Build.VERSION.SDK_INT >= 37 && ContextCompat.checkSelfPermission(context, PERMISSION) != PackageManager.PERMISSION_GRANTED
+
+    /** Where other devices in the home network reach this one, IPv4 only. Empty without a network. */
+    suspend fun ownAddresses(): List<String> = withContext(Dispatchers.IO) {
+        try {
+            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty()
+                // Point to point are VPNs
+                .filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
+                .flatMap { it.inetAddresses.toList() }
+                .filter { it is Inet4Address && it.isSiteLocalAddress }
+                .mapNotNull { it.hostAddress }
+        } catch (_: IOException) {
+            emptyList()
+        }
     }
 
     private suspend fun isLocal(host: String): Boolean {

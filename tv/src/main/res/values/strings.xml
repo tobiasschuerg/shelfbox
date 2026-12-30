@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="login_openid_only">This server only offers OpenID, which doesn\'t work on the TV. Enable password login on the server to use it here.</string>
     <string name="playback_position">Playback position</string>
     <string name="bookmarks_hint">Hold OK to delete a bookmark</string>
+    <string name="login_openid_only">This server only offers OpenID. Log in with the phone instead.</string>
+    <string name="login_with_phone">Log in with the phone</string>
+    <string name="login_phone_step_app">Open ShelfBox on the phone and log in there</string>
+    <string name="login_phone_step_settings">Go to Settings → TV</string>
+    <string name="login_phone_step_scan">Photograph this QR code there</string>
+    <string name="login_phone_same_network">Phone and TV have to be in the same network.</string>
+    <string name="login_phone_code">QR code for the phone</string>
+    <string name="login_phone_no_network">The TV is not connected to a home network.</string>
+    <string name="login_phone_local_network">Allow ShelfBox access to nearby devices in the app settings, so the phone can reach the TV.</string>
 </resources>

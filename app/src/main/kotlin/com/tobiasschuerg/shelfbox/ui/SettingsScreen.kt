@@ -1,5 +1,8 @@
 package com.tobiasschuerg.shelfbox.ui
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -45,6 +48,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tobiasschuerg.shelfbox.AccountActions
+import com.tobiasschuerg.shelfbox.LocalNetwork
+import com.tobiasschuerg.shelfbox.QrPhoto
+import com.tobiasschuerg.shelfbox.TakeQrPhoto
+import com.tobiasschuerg.shelfbox.TvCode
 import com.tobiasschuerg.shelfbox.Watch
 import com.tobiasschuerg.shelfbox.WatchConnection
 import com.tobiasschuerg.shelfbox.WatchStatus
@@ -60,7 +67,26 @@ fun SettingsScreen(onClose: () -> Unit) {
     // Saved, Android may stop the app while the browser is open for OpenID
     var watchLogin by rememberSaveable(stateSaver = WatchSaver) { mutableStateOf(null) }
     watchLogin?.let { watch ->
-        WatchLoginScreen(watch, onClose = { watchLogin = null })
+        DeviceLoginScreen(
+            name = watch.name,
+            summary = stringResource(R.string.watch_login_summary),
+            noAnswer = R.string.watch_login_failed,
+            send = { login -> WatchConnection(context).send(watch, login) },
+            onClose = { watchLogin = null },
+        )
+        return
+    }
+    // The scanned code. Its key only works until the TV is logged in, so it may be saved
+    var tvLogin by rememberSaveable { mutableStateOf<String?>(null) }
+    tvLogin?.let(TvCode::decode)?.let { tv ->
+        DeviceLoginScreen(
+            name = tv.name,
+            summary = stringResource(R.string.tv_login_summary),
+            noAnswer = R.string.tv_login_failed,
+            send = tv::send,
+            askAddress = true,
+            onClose = { tvLogin = null },
+        )
         return
     }
     val watches by produceState(emptyList<Watch>()) { value = WatchConnection(context).watches() }
@@ -144,6 +170,9 @@ fun SettingsScreen(onClose: () -> Unit) {
                 watches.forEach { watch -> key(watch.nodeId) { WatchRow(watch, onLogin = { watchLogin = watch }) } }
             }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
+            Section(stringResource(R.string.settings_tv))
+            TvRow(onScanned = { tvLogin = it })
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
             val privacyPolicyUrl = stringResource(R.string.privacy_policy_url)
             TextButton(
                 // Without a browser there is nothing to open
@@ -182,8 +211,56 @@ private fun WatchRow(watch: Watch, onLogin: () -> Unit) {
             Text(stringResource(R.string.watch_login_summary), style = MaterialTheme.typography.bodyMedium)
         }
         OutlinedButton(onClick = onLogin, enabled = !asking, modifier = Modifier.padding(vertical = 8.dp)) {
-            Text(if (username != null) stringResource(R.string.watch_login_again) else stringResource(R.string.watch_login_on, watch.name))
+            Text(if (username != null) stringResource(R.string.watch_login_again) else stringResource(R.string.device_login_on, watch.name))
         }
+    }
+}
+
+/** Reads the QR code that the login screen of the TV shows, from a photo of the camera app. */
+@Composable
+private fun TvRow(onScanned: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val photo = remember { QrPhoto(context) }
+    var error by rememberSaveable { mutableStateOf<Int?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    // Waits for the permission
+    var scanned by rememberSaveable { mutableStateOf<String?>(null) }
+    val localNetworkPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) scanned?.let(onScanned) else error = R.string.tv_login_local_network
+    }
+    val camera = rememberLauncherForActivityResult(TakeQrPhoto()) { taken ->
+        if (!taken) return@rememberLauncherForActivityResult
+        reading = true
+        scope.launch {
+            val text = photo.read()
+            reading = false
+            when {
+                text == null -> error = R.string.tv_login_no_code
+                TvCode.decode(text) == null -> error = R.string.tv_login_wrong_code
+                LocalNetwork.isPermissionMissing(context) -> {
+                    scanned = text
+                    localNetworkPermission.launch(LocalNetwork.PERMISSION)
+                }
+                else -> onScanned(text)
+            }
+        }
+    }
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Text(stringResource(R.string.tv_login_scan_summary), style = MaterialTheme.typography.bodyMedium)
+        error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+        OutlinedButton(
+            onClick = {
+                error = null
+                try {
+                    camera.launch(photo.prepare())
+                } catch (_: ActivityNotFoundException) {
+                    error = R.string.tv_login_no_camera
+                }
+            },
+            enabled = !reading,
+            modifier = Modifier.padding(vertical = 8.dp),
+        ) { Text(stringResource(R.string.tv_login_scan)) }
     }
 }
 

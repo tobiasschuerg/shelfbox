@@ -52,13 +52,21 @@ import com.tobiasschuerg.shelfbox.data.dataGraph
 import com.tobiasschuerg.shelfbox.ui.loginErrorMessage
 import kotlinx.coroutines.launch
 
-/** The same two steps as on the phone, without OpenID: TVs have no browser to sign in with. */
+/**
+ * The same two steps as on the phone, or [PhoneLoginScreen]. OpenID only works there, TVs have no browser to sign in
+ * with.
+ */
 @Composable
 fun LoginScreen() {
     val context = LocalContext.current
     val graph = context.dataGraph
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    var withPhone by rememberSaveable { mutableStateOf(false) }
+    if (withPhone) {
+        PhoneLoginScreen(onClose = { withPhone = false })
+        return
+    }
     var server by rememberSaveable { mutableStateOf(graph.accounts.lastServerUrl.orEmpty()) }
     val storedServiceToken = graph.accounts.serviceToken
     var showAccess by rememberSaveable { mutableStateOf(storedServiceToken != null) }
@@ -112,6 +120,16 @@ fun LoginScreen() {
                 connectNow()
             }
         }
+    }
+
+    val phonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) withPhone = true else error = resources.getString(R.string.login_phone_local_network)
+    }
+
+    fun openPhoneLogin() {
+        if (busy) return
+        error = null
+        if (LocalNetwork.isPermissionMissing(context)) phonePermission.launch(LocalNetwork.PERMISSION) else withPhone = true
     }
 
     fun submit() {
@@ -181,7 +199,10 @@ fun LoginScreen() {
                     )
                 }
                 ErrorText(error)
-                SubmitButton(stringResource(CommonR.string.login_connect_button), busy, ::connect)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SubmitButton(stringResource(CommonR.string.login_connect_button), busy, ::connect)
+                    OutlinedButton(onClick = ::openPhoneLogin) { Text(stringResource(R.string.login_with_phone)) }
+                }
             } else {
                 Text(connected.removeSuffix("/"), style = MaterialTheme.typography.bodyLarge, maxLines = 1)
                 if (passwordLogin) {
@@ -205,8 +226,12 @@ fun LoginScreen() {
                 }
                 ErrorText(error)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (passwordLogin) SubmitButton(stringResource(CommonR.string.login_button), busy, ::submit)
-                    OutlinedButton(onClick = ::changeServer, modifier = if (passwordLogin) Modifier else Modifier.focusRequester(start)) {
+                    if (passwordLogin) {
+                        SubmitButton(stringResource(CommonR.string.login_button), busy, ::submit)
+                    } else {
+                        Button(onClick = ::openPhoneLogin, modifier = Modifier.focusRequester(start)) { Text(stringResource(R.string.login_with_phone)) }
+                    }
+                    OutlinedButton(onClick = ::changeServer) {
                         Text(stringResource(CommonR.string.login_change_server))
                     }
                 }

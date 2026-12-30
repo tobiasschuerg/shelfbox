@@ -82,10 +82,20 @@
     <string name="now_playing">Now playing</string>
     <string name="add_bookmark_here">Bookmark this position</string>
     <string name="settings_watch">Watch</string>
-    <string name="watch_login_on">Log in on %s</string>
+    <string name="device_login_on">Log in on %s</string>
     <string name="watch_login_again">Log in again</string>
     <string name="watch_version">Version %s</string>
     <string name="watch_login_summary">ShelfBox on the watch gets a login of its own, so it also works without the phone.</string>
-    <string name="watch_login_done">%s is logged in</string>
+    <string name="device_login_done">%s is logged in</string>
     <string name="watch_login_failed">The watch didn\'t answer. Open ShelfBox on it and try again.</string>
+    <string name="settings_tv">TV</string>
+    <string name="tv_login_scan_summary">Choose “Log in with the phone” in ShelfBox on the TV, then take a photo of the QR code it shows.</string>
+    <string name="tv_login_scan">Photograph QR code</string>
+    <string name="tv_login_summary">ShelfBox on the TV gets a login of its own, so it also works without the phone.</string>
+    <string name="tv_login_failed">The TV didn\'t answer. Check that both devices are in the same network and that the TV still shows the QR code. If it shows a new one, go back and scan that.</string>
+    <string name="tv_login_wrong_code">That isn\'t the QR code of ShelfBox on a TV</string>
+    <string name="tv_login_no_camera">There is no camera app to take the photo with.</string>
+    <string name="tv_login_local_network">Allow ShelfBox access to nearby devices in the app settings to reach the TV.</string>
+    <string name="tv_login_no_code">No QR code found in the photo. Hold the phone straight in front of the TV and fill most of the photo with the code.</string>
+    <string name="device_login_address_hint">If the device always stays at home, you can enter the local address of the server, e.g. 192.168.1.10:13378</string>
 </resources>
